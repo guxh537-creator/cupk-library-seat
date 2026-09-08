@@ -1,0 +1,108 @@
+# 图书馆每日座位预约
+
+目标：每天北京时间 **08:30 提交当天**的预约，图书馆二层「油气能源阅览区 IA」（菜单显示“浏览区”）**2A096**，结束时间 **23:00**。
+
+**当前已完成本地程序、GitHub 免费部署文件和 Linux 部署文件，尚未部署、尚未开启自动预约。** 没有新建真实预约来测试；只读联调和模拟测试不会占座。
+
+按“只接受免费”的要求，首选 [GitHub Actions 免费部署说明](FREE_DEPLOY.md)。不需要购买服务器，Mac 关机时也可运行；但 GitHub 定时任务可能延迟甚至不执行，不能保证每天 08:30 预约成功。
+
+## 已核对的规则
+
+2026-09-08 在 [学校预约系统](https://res.cupk.edu.cn/#/ic/seatPredetermine/100557616) 登录查询：
+
+- 区域编号 `100557616`，座位编号 `100558249`，名称 `2A096`。
+- 开放 08:30–23:00，最短 60 分钟，最长 870 分钟（14 小时 30 分钟）。
+- 当前未开启登录和预约验证码。
+- 页面会把已经过去的开始时间顺延至下一分钟。已按你的确认设置：08:30 提交，允许实际开始为 08:31 或 08:32，仍于 23:00 结束；更晚则跳过当天。
+- 规则中的取消时限 `cancelTime` 为 30 分钟。实际签到要求以预约成功后的官网提示为准；程序只预约，不代替到馆签到。
+
+## 运行方式
+
+程序固定使用北京时间，和主机默认时区无关。Linux 定时器每天 08:29:30 启动，提前登录，08:30 才进入预约步骤。查询耗时、服务器负载和网络延迟都会影响实际提交时刻，不能保证抢到座位。
+
+程序只选择 2A096；座位被占用、闭馆、规则不允许、当天有其他有效预约时停止，不换座、不取消已有预约。只读请求可有限重试；预约 POST 不自动重发。提交后查询个人预约中的座位、开始和结束时间，核对一致才记录成功。
+
+`state/日期.json` 记录提交前状态和最终结果，并使用进程锁防止同时运行。若提交超时，程序查询个人预约确认结果。确认不了会记录 `unknown` 并失败退出，后续运行也不会盲目重复提交。状态为 `submitting`、`unknown`、`rejected` 时，先查看官网再人工处理；不要直接清空状态重试。
+
+## Mac 本地只读检查
+
+本机虚拟环境已安装完成：
+
+```bash
+cd '/Users/guxiaohui/Desktop/预约座位'
+.venv/bin/python reserve.py check
+.venv/bin/python -m unittest -v
+```
+
+账号保存在 `.secrets/account.json`，目录权限为 700，文件权限为 600，已加入 `.gitignore`；源代码与部署压缩包不包含密码。该文件是本地明文配置，不是加密保险箱。请求密码使用网站规定的 RSA 公钥加密并经验证证书的 HTTPS 发送，登录 token 只存在于进程内存。
+
+需要重新输入密码时执行 `.venv/bin/python reserve.py setup`。也支持同时设置 `CUPK_USERNAME` 和 `CUPK_PASSWORD` 环境变量；不要把实际密码写进命令行或代码。
+
+## 免费部署
+
+免费方案使用 GitHub 私有仓库和标准 Ubuntu runner，每天 08:07 提前启动，08:29:30 登录，08:30 进入预约流程。每次任务最多 35 分钟，每月 31 次至多约 1085 runner 分钟（不含手动检查及重跑），低于 GitHub Free 当前的每月 2000 分钟额度；该额度与账号其他私有仓库共享。先确认不允许超额收费，再启用任务。见 [免费部署说明](FREE_DEPLOY.md)。
+
+GitHub 云端需要能通过正常网络访问 `https://res.cupk.edu.cn/`。本机验证可访问不代表云端可访问，部署后先手动触发只读检查。不需要域名。
+
+提前启动只能容纳一部分排队延迟。若实际开始时间会晚于 08:32，程序停止并将任务标记为失败。见 [GitHub 官方定时事件说明](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)。
+
+## 备选：在已有的免费 Ubuntu 设备安装
+
+把 `cupk-seat-deploy.tar.gz` 上传到自己的服务器并解压，然后进入解压后的目录。压缩包不含账号密码，需要在服务器重新输入。
+
+```bash
+mkdir -p cupk-seat-src
+tar -xzf cupk-seat-deploy.tar.gz -C cupk-seat-src
+cd cupk-seat-src
+sudo apt-get update
+sudo apt-get install -y python3 python3-venv ca-certificates
+sudo bash deploy/install.sh
+```
+
+安装脚本创建专用用户 `cupk-seat`，程序位于 `/opt/cupk-seat`，凭据位于 `/etc/cupk-seat/account.json`，执行记录位于 `/var/lib/cupk-seat`。首次安装不会自动开启定时器。
+
+输入账号并验证（密码隐藏输入）：
+
+```bash
+sudo -u cupk-seat /opt/cupk-seat/.venv/bin/python /opt/cupk-seat/reserve.py setup --credentials /etc/cupk-seat/account.json
+sudo -u cupk-seat /opt/cupk-seat/.venv/bin/python /opt/cupk-seat/reserve.py check --credentials /etc/cupk-seat/account.json
+```
+
+确认输出“登录、座位、规则及个人预约查询成功”后，开启时钟同步和定时器：
+
+```bash
+sudo timedatectl set-ntp true
+timedatectl status
+sudo systemd-analyze verify /etc/systemd/system/cupk-seat.service /etc/systemd/system/cupk-seat.timer
+systemd-analyze calendar '*-*-* 08:29:30 Asia/Shanghai'
+sudo systemctl enable --now cupk-seat.timer
+systemctl list-timers cupk-seat.timer
+```
+
+检查下一次启动时间对应北京时间 08:29:30。`enable --now` 启用的是定时器，不会立即提交一次预约。定时器不补执行关机期间错过的任务。
+
+查看运行结果：
+
+```bash
+sudo journalctl -u cupk-seat.service -n 60 --no-pager
+sudo ls -l /var/lib/cupk-seat
+```
+
+预约失败会使服务返回非零状态并保留日志。当前没有配置微信、短信或邮件推送，需在官网个人中心或服务器日志查看结果。
+
+暂停每日预约：
+
+```bash
+sudo systemctl disable --now cupk-seat.timer
+```
+
+若当次服务已经启动，暂停定时器不会停止这次运行，可另执行 `sudo systemctl stop cupk-seat.service`；若请求已发送，应到官网确认结果。停止程序不会取消已有预约。
+
+## 验证范围与维护
+
+- 只读联调：登录、公共配置、2A096 规则、个人预约列表。
+- 模拟测试覆盖时间边界、占用检查、座位身份核对、重复提交、提交后验证、响应丢失、进程中断和验证码变化。
+- 尚未在 Linux 服务器实装运行，也未测试真实预约 POST；首次每日运行后应到官网确认预约结果。
+- 学校更新接口、账号密码、验证码或预约规则后，程序可能停止并报告错误，需要重新验证。修改座位必须同时核对座位编号与名称。
+
+实现依据为网站公开前端：`config/config.js`、`chunk-e67d8da4_1758072601795.js`、`chunk-bea8137a_1758072601795.js`、`chunk-2d6f8859_1758072601795.js`。程序调用正常登录与预约接口，不执行签到，也不绕过验证码或时长限制。

@@ -1,0 +1,11 @@
+{
+  "timezone": "Asia/Shanghai",
+  "room_id": 100557616,
+  "seat_name": "2A096",
+  "seat_id": 100558249,
+  "submit_at": "08:30",
+  "start_at": "08:30",
+  "end_at": "23:00",
+  "allow_next_minute": true,
+  "latest_start_at": "08:32"
+}

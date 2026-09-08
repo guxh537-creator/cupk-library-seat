@@ -1,0 +1,7 @@
+.venv/
+.secrets/
+state/
+__pycache__/
+*.log
+*.tar.gz
+*.zip
