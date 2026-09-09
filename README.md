@@ -8,6 +8,20 @@
 
 按“只接受免费”的要求，首选 [GitHub Actions 免费部署说明](FREE_DEPLOY.md)。不需要购买服务器，Mac 关机时也可运行；但 GitHub 定时任务可能延迟甚至不执行，不能保证每天 08:30 预约成功。
 
+## 第二个账号
+
+新增账号（尾号 6704）对应同一区域的 **2A103**，座位编号 `100558256`；第一个账号仍对应 **2A096**。两个账号均按每天 08:30 提交当天至 23:00，允许开始顺延至 08:31–08:32。
+
+第二个账号使用独立 Secrets `CUPK_USERNAME_2`、`CUPK_PASSWORD_2`，由变量 `CUPK_SECONDARY_ENABLED=true` 启用；改为 `false` 可只暂停第二个账号。总开关 `CUPK_ENABLED` 控制两个账号。
+
+`multi_account.py` 在同一个 runner 上启动两个独立进程，各自登录、查询和预约；一个账号失败不会取消另一个。共享云端等待时间，每日最多 35 runner 分钟，不因两个账号翻倍。第一个账号继续使用 `booking-state/日期.json`，第二个使用 `booking-state/secondary/日期.json`，写入仓库时依次执行，避免提交冲突。
+
+手动运行工作流会检查两个账号，不实际预约。本地检查第二个账号：
+
+```bash
+CUPK_PROFILE=secondary .venv/bin/python reserve.py check --credentials .secrets/account-secondary.json
+```
+
 ## 已核对的规则
 
 2026-09-08 在 [学校预约系统](https://res.cupk.edu.cn/#/ic/seatPredetermine/100557616) 登录查询：

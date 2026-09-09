@@ -7,7 +7,7 @@ import time
 
 from client import Client, BookingError
 from github_state import GitHubJournal
-from reserve import ROOT, at, execute, guard_config, load_config, lock, log, now, planned_times
+from reserve import ROOT, at, execute, guard_config, load_config, lock, log, now, planned_times, profile_name
 
 
 def wait_for_prepare(c, clock=now, sleeper=time.sleep):
@@ -27,18 +27,22 @@ def main():
     if os.environ.get("CUPK_ENABLED") != "true" or os.environ.get("CUPK_FREE_ONLY") != "true":
         raise BookingError("尚未确认零付费限制并启用自动预约")
     c = load_config()
+    secondary = profile_name() == "secondary"
+    if secondary and os.environ.get("CUPK_SECONDARY_ENABLED") != "true":
+        raise BookingError("第二个账号尚未启用")
+    state_dir = ROOT / "state" / "secondary" if secondary else ROOT / "state"
     target = wait_for_prepare(c)
     journal = GitHubJournal(target.date())
     client = Client()
-    config = client.login(ROOT / ".secrets/account.json")
+    config = client.login(ROOT / (".secrets/account-secondary.json" if secondary else ".secrets/account.json"))
     guard_config(config)
     while now() < target:
         time.sleep(max(0, min(1, (target-now()).total_seconds())))
     if now().date() != target.date():
         raise BookingError("准备期间日期变化，停止提交")
     planned_times(c, now())
-    with lock(ROOT / "state"):
-        execute(client, c, ROOT / "state", journal=journal)
+    with lock(state_dir):
+        execute(client, c, state_dir, journal=journal)
 
 
 if __name__ == "__main__":

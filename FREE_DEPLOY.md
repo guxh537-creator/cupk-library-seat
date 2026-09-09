@@ -70,3 +70,9 @@ GitHub 任务失败不代表一定没预约成功；若当天状态为 `unknown`
 GitHub 是否给你发送失败邮件取决于个人 Actions 通知设置。当前未配置微信或短信通知。
 
 本地及云端模拟测试已覆盖时间等待、迟到停止、只读重跑、防重复持久化、写入冲突及原有预约保护；云端可达性已验证，真实预约及状态写入仍需首次定时运行后核对。
+
+## 两个账号共用免费 runner
+
+新增的第二个账号使用 `config-secondary.json`（2A103）、`CUPK_USERNAME_2` 和 `CUPK_PASSWORD_2` Secrets；只读云端测试通过后将 `CUPK_SECONDARY_ENABLED=true`。`CUPK_ENABLED` 仍是总开关，单独暂停第二个账号只需将 `CUPK_SECONDARY_ENABLED=false`。
+
+同一台 runner 上的两个独立进程同时等待和运行，不新增一台 runner；每天仍最多 35 分钟。登录会话、凭据和防重复记录按账号隔离，第一账号保留原记录路径，第二账号写入 `booking-state/secondary/日期.json`。一个账号失败不会中止另一个；任一失败会使整次工作流显示失败，查看具体日志区分。

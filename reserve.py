@@ -38,8 +38,16 @@ def parse_time(value):
     return parsed.replace(tzinfo=TZ) if parsed.tzinfo is None else parsed.astimezone(TZ)
 
 
+def profile_name():
+    profile = os.environ.get("CUPK_PROFILE", "primary")
+    if profile not in ("primary", "secondary"):
+        raise BookingError("未知的预约账号配置")
+    return profile
+
+
 def load_config():
-    c = json.loads((ROOT / "config.json").read_text())
+    filename = "config.json" if profile_name() == "primary" else "config-secondary.json"
+    c = json.loads((ROOT / filename).read_text())
     if c["timezone"] != "Asia/Shanghai":
         raise BookingError("本项目固定使用北京时间")
     day = now().date()
@@ -89,7 +97,7 @@ def validate_seat(seat, begin, end):
         if int(reservation.get("resvStatus") or 0) & 128:
             continue
         if parse_time(reservation["startTime"]) < end and parse_time(reservation["endTime"]) > begin:
-            raise BookingError("2A096 在目标时段已被占用，未选择其他座位")
+            raise BookingError(f"{seat.get('devName', '目标座位')} 在目标时段已被占用，未选择其他座位")
 
 
 def active(record):

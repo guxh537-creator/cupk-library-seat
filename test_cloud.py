@@ -7,11 +7,46 @@ from unittest.mock import Mock, patch
 from client import BookingError
 from cloud_run import main, wait_for_prepare
 from github_state import GitHubJournal
+from multi_account import account_env, run_all
 from reserve import execute
 from test_reserve import C, NOW, FakeClient
 
 
 class CloudTests(unittest.TestCase):
+    def test_credentials_are_isolated_between_processes(self):
+        source = {'CUPK_USERNAME': 'one', 'CUPK_PASSWORD': 'pass-one',
+                  'CUPK_USERNAME_2': 'two', 'CUPK_PASSWORD_2': 'pass-two'}
+        for profile, expected in [('primary', 'one'), ('secondary', 'two')]:
+            env = account_env(profile, source)
+            self.assertEqual(env['CUPK_USERNAME'], expected)
+            self.assertEqual(env['CUPK_PASSWORD'], 'pass-' + expected)
+            self.assertNotIn('CUPK_PASSWORD_2', env)
+            self.assertNotIn('CUPK_USERNAME_2', env)
+            self.assertEqual(env['CUPK_PROFILE'], profile)
+        self.assertEqual(source['CUPK_USERNAME'], 'one')
+
+    def test_second_account_failure_does_not_cancel_first(self):
+        with patch('multi_account.run_account', side_effect=lambda profile, mode: profile == 'primary') as run:
+            with self.assertRaises(BookingError):
+                run_all('check')
+            self.assertEqual({call.args[0] for call in run.call_args_list}, {'primary', 'secondary'})
+
+    def test_secondary_requires_its_enable_switch(self):
+        with patch.dict('os.environ', {'CUPK_SECONDARY_ENABLED': 'false'}), patch('multi_account.run_account', return_value=True) as run:
+            run_all('run')
+            run.assert_called_once_with('primary', 'run')
+
+    def test_cloud_journals_keep_original_path_and_separate_second_account(self):
+        urls = []
+        env = {'GITHUB_REPOSITORY': 'example/library', 'GH_STATE_TOKEN': 'test', 'GITHUB_REF_NAME': 'main'}
+        with patch.dict('os.environ', env), patch.object(GitHubJournal, 'request') as request:
+            request.return_value.json.return_value = {'private': True, 'default_branch': 'main'}
+            for profile in ('primary', 'secondary'):
+                with patch.dict('os.environ', {'CUPK_PROFILE': profile}):
+                    urls.append(GitHubJournal(NOW.date()).url)
+        self.assertTrue(urls[0].endswith(f'/booking-state/{NOW.date().isoformat()}.json'))
+        self.assertTrue(urls[1].endswith(f'/booking-state/secondary/{NOW.date().isoformat()}.json'))
+
     def test_early_job_waits_until_preparation(self):
         current = NOW.replace(hour=8, minute=7, second=0)
         def clock():

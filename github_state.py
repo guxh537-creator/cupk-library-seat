@@ -1,11 +1,13 @@
 """Durable per-day claims in the private repository, before any booking POST."""
 import base64
+import fcntl
 import json
 import os
 import re
 
 import requests
 from client import BookingError
+from reserve import ROOT, profile_name
 
 
 class GitHubJournal:
@@ -16,7 +18,9 @@ class GitHubJournal:
         if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository) or not token or not self.branch:
             raise BookingError("缺少 GitHub 仓库、分支或状态写入令牌")
         self.base = f"https://api.github.com/repos/{repository}"
-        self.url = f"{self.base}/contents/booking-state/{day.isoformat()}.json"
+        profile = profile_name()
+        prefix = "" if profile == "primary" else "secondary/"
+        self.url = f"{self.base}/contents/booking-state/{prefix}{day.isoformat()}.json"
         self.session = requests.Session()
         self.session.headers.update({"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"})
         self.sha = None
@@ -53,5 +57,11 @@ class GitHubJournal:
                    "content": base64.b64encode(json.dumps(value, ensure_ascii=False).encode()).decode()}
         if self.sha:
             payload["sha"] = self.sha
-        response = self.request("PUT", self.url, (200, 201), json=payload)
+        # GitHub Contents API commits to the same branch can conflict even for
+        # different files. Serialize the two local workers' short write requests.
+        directory = ROOT / "state"
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with open(directory / "github-write.lock", "a") as handle:
+            fcntl.flock(handle, fcntl.LOCK_EX)
+            response = self.request("PUT", self.url, (200, 201), json=payload)
         self.sha = response.json()["content"]["sha"]
