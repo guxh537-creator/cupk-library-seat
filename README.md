@@ -2,7 +2,9 @@
 
 目标：每天北京时间 **08:30 提交当天**的预约，图书馆二层「油气能源阅览区 IA」（菜单显示“浏览区”）**2A096**，结束时间 **23:00**。
 
-**当前已完成本地程序、GitHub 免费部署文件和 Linux 部署文件，尚未部署、尚未开启自动预约。** 没有新建真实预约来测试；只读联调和模拟测试不会占座。
+**已于 2026-09-09 部署到 GitHub 私有仓库并开启每日预约。** [查看运行记录](https://github.com/guxh537-creator/cupk-library-seat/actions/workflows/reserve.yml)。云端只读检查通过，首次启用后的计划预约为 2026-09-10 08:30（北京时间）。尚未测试真实预约提交。
+
+`CUPK_ENABLED=true`、`CUPK_FREE_ONLY=true` 已保存；学校凭据存于 GitHub Secrets。已核实账号 Actions 预算为 0 美元且 Stop usage 为 Yes。暂停时在仓库 Settings → Secrets and variables → Actions → Variables 将 `CUPK_ENABLED` 改为 `false`。
 
 按“只接受免费”的要求，首选 [GitHub Actions 免费部署说明](FREE_DEPLOY.md)。不需要购买服务器，Mac 关机时也可运行；但 GitHub 定时任务可能延迟甚至不执行，不能保证每天 08:30 预约成功。
 

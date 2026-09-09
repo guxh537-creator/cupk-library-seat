@@ -1,6 +1,12 @@
 # GitHub Actions 免费部署
 
-当前：部署文件已准备，尚未创建 GitHub 仓库或上传学校账号密码，自动预约尚未启用。
+当前：已于 2026-09-09 完成部署并开启自动预约。
+
+- 私有仓库：[guxh537-creator/cupk-library-seat](https://github.com/guxh537-creator/cupk-library-seat)。
+- [云端只读检查 #1](https://github.com/guxh537-creator/cupk-library-seat/actions/runs/34240315125) 成功：登录、2A096 规则、个人预约及私有仓库状态读取均通过；20 项保护测试通过。
+- `CUPK_USERNAME`、`CUPK_PASSWORD` 已保存到 GitHub Secrets；`CUPK_FREE_ONLY=true`、`CUPK_ENABLED=true` 已核实。
+- 账号 Actions 预算为 0 美元，Stop usage 为 Yes；免费额度耗尽停止使用。
+- 首次启用后的计划预约为 2026-09-10 08:30，北京时间；尚未测试真实预约提交。
 
 ## 费用和时间
 
@@ -63,4 +69,4 @@ GitHub 任务失败不代表一定没预约成功；若当天状态为 `unknown`
 
 GitHub 是否给你发送失败邮件取决于个人 Actions 通知设置。当前未配置微信或短信通知。
 
-本地模拟测试已覆盖时间等待、迟到停止、只读重跑、防重复持久化、写入冲突及原有预约保护；云端可达性和真实预约须完成部署后验证。
+本地及云端模拟测试已覆盖时间等待、迟到停止、只读重跑、防重复持久化、写入冲突及原有预约保护；云端可达性已验证，真实预约及状态写入仍需首次定时运行后核对。
