@@ -39,16 +39,19 @@ jobs:
         env:
           CUPK_USERNAME: ${{ secrets.CUPK_USERNAME }}
           CUPK_PASSWORD: ${{ secrets.CUPK_PASSWORD }}
+          CUPK_USERNAME_2: ${{ secrets.CUPK_USERNAME_2 }}
+          CUPK_PASSWORD_2: ${{ secrets.CUPK_PASSWORD_2 }}
           GH_STATE_TOKEN: ${{ github.token }}
-        run: |
-          python reserve.py check
-          python -c 'from github_state import GitHubJournal; from reserve import now; GitHubJournal(now().date()).read(); print("Private repository state access OK")'
+        run: python multi_account.py check
       - name: Wait and reserve today's seat
         if: github.event_name == 'schedule' && github.run_attempt == 1
         env:
           CUPK_USERNAME: ${{ secrets.CUPK_USERNAME }}
           CUPK_PASSWORD: ${{ secrets.CUPK_PASSWORD }}
+          CUPK_USERNAME_2: ${{ secrets.CUPK_USERNAME_2 }}
+          CUPK_PASSWORD_2: ${{ secrets.CUPK_PASSWORD_2 }}
           GH_STATE_TOKEN: ${{ github.token }}
           CUPK_ENABLED: ${{ vars.CUPK_ENABLED }}
           CUPK_FREE_ONLY: ${{ vars.CUPK_FREE_ONLY }}
-        run: python cloud_run.py
+          CUPK_SECONDARY_ENABLED: ${{ vars.CUPK_SECONDARY_ENABLED }}
+        run: python multi_account.py run
