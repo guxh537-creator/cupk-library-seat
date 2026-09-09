@@ -76,3 +76,7 @@ GitHub 是否给你发送失败邮件取决于个人 Actions 通知设置。当�
 新增的第二个账号使用 `config-secondary.json`（2A103）、`CUPK_USERNAME_2` 和 `CUPK_PASSWORD_2` Secrets；只读云端测试通过后将 `CUPK_SECONDARY_ENABLED=true`。`CUPK_ENABLED` 仍是总开关，单独暂停第二个账号只需将 `CUPK_SECONDARY_ENABLED=false`。
 
 同一台 runner 上的两个独立进程同时等待和运行，不新增一台 runner；每天仍最多 35 分钟。登录会话、凭据和防重复记录按账号隔离，第一账号保留原记录路径，第二账号写入 `booking-state/secondary/日期.json`。一个账号失败不会中止另一个；任一失败会使整次工作流显示失败，查看具体日志区分。
+
+学校登录和预约 POST 在两个进程间共用请求锁，每次完成后至少间隔 10 秒再发送下一次；不重发 POST，也不绕过服务器限流。
+
+2026-09-09 双账号部署验证完成：[云端检查 #4](https://github.com/guxh537-creator/cupk-library-seat/actions/runs/34311256997) 中 2A096 和 2A103 登录、规则、个人预约与仓库状态读取均成功，26 项保护测试通过。`CUPK_SECONDARY_ENABLED=true` 已保存；两个账号首次启用后的计划预约为 2026-09-10 08:30。此次检查未提交新预约。

@@ -14,7 +14,7 @@
 
 第二个账号使用独立 Secrets `CUPK_USERNAME_2`、`CUPK_PASSWORD_2`，由变量 `CUPK_SECONDARY_ENABLED=true` 启用；改为 `false` 可只暂停第二个账号。总开关 `CUPK_ENABLED` 控制两个账号。
 
-`multi_account.py` 在同一个 runner 上启动两个独立进程，各自登录、查询和预约；一个账号失败不会取消另一个。共享云端等待时间，每日最多 35 runner 分钟，不因两个账号翻倍。第一个账号继续使用 `booking-state/日期.json`，第二个使用 `booking-state/secondary/日期.json`，写入仓库时依次执行，避免提交冲突。
+`multi_account.py` 在同一个 runner 上启动两个独立进程，各自登录、查询和预约；一个账号失败不会取消另一个。共享云端等待时间，每日最多 35 runner 分钟，不因两个账号翻倍。第一个账号继续使用 `booking-state/日期.json`，第二个使用 `booking-state/secondary/日期.json`，写入仓库时依次执行，避免提交冲突。学校登录和预约 POST 请求间隔至少 10 秒，以遵守同一来源的请求频率限制；等待后开始时间已过则停止，不提交过期时段。
 
 手动运行工作流会检查两个账号，不实际预约。本地检查第二个账号：
 
@@ -122,3 +122,5 @@ sudo systemctl disable --now cupk-seat.timer
 - 学校更新接口、账号密码、验证码或预约规则后，程序可能停止并报告错误，需要重新验证。修改座位必须同时核对座位编号与名称。
 
 实现依据为网站公开前端：`config/config.js`、`chunk-e67d8da4_1758072601795.js`、`chunk-bea8137a_1758072601795.js`、`chunk-2d6f8859_1758072601795.js`。程序调用正常登录与预约接口，不执行签到，也不绕过验证码或时长限制。
+
+2026-09-09 双账号部署验证完成：[云端检查 #4](https://github.com/guxh537-creator/cupk-library-seat/actions/runs/34311256997) 中 2A096 和 2A103 登录、规则、个人预约与仓库状态读取均成功，26 项保护测试通过。`CUPK_SECONDARY_ENABLED=true` 已保存；两个账号首次启用后的计划预约为 2026-09-10 08:30。此次检查未提交新预约。
