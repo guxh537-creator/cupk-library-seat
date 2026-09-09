@@ -1,5 +1,6 @@
 """CUPK Information Commons client; never persists tokens or prints credentials."""
 import base64
+import fcntl
 import json
 import os
 import time
@@ -27,6 +28,32 @@ class Client:
         self.user = None
 
     def request(self, method, path, **kwargs):
+        if method == "POST" and os.environ.get("CUPK_PROFILE"):
+            # Respect the school's same-source login/POST rate limit. Both account
+            # processes share this lock; requests are spaced, never retried.
+            directory = Path(__file__).resolve().parent / "state"
+            directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+            with open(directory / "school-post.lock", "a+") as handle:
+                fcntl.flock(handle, fcntl.LOCK_EX)
+                handle.seek(0)
+                previous = float(handle.read() or "0")
+                time.sleep(max(0, min(10, 10 - (time.time() - previous))))
+                if path == "reserve":
+                    from datetime import datetime
+                    from zoneinfo import ZoneInfo
+                    begin = datetime.fromisoformat(kwargs["json"]["resvBeginTime"]).replace(tzinfo=ZoneInfo("Asia/Shanghai"))
+                    if datetime.now(ZoneInfo("Asia/Shanghai")) >= begin:
+                        raise BookingError("等待请求间隔后开始时间已过，停止提交")
+                try:
+                    return self._request(method, path, **kwargs)
+                finally:
+                    handle.seek(0)
+                    handle.truncate()
+                    handle.write(str(time.time()))
+                    handle.flush()
+        return self._request(method, path, **kwargs)
+
+    def _request(self, method, path, **kwargs):
         # Fixed origin, verified TLS, no redirects that could expose credentials.
         attempts = 3 if method == "GET" else 1
         for attempt in range(attempts):

@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from client import BookingError
+from client import BookingError, Client
 from cloud_run import main, wait_for_prepare
 from github_state import GitHubJournal
 from multi_account import account_env, run_all
@@ -13,6 +13,28 @@ from test_reserve import C, NOW, FakeClient
 
 
 class CloudTests(unittest.TestCase):
+    def test_school_posts_are_spaced_and_not_retried(self):
+        with tempfile.TemporaryDirectory() as d, patch('client.__file__', str(Path(d) / 'client.py')):
+            with patch.dict('os.environ', {'CUPK_PROFILE': 'secondary'}), patch('client.time.time', return_value=1000), patch('client.time.sleep') as sleep:
+                client = Client()
+                with patch.object(client, '_request', return_value={'code': 0}) as request:
+                    client.request('POST', 'login/user', json={})
+                    client.request('POST', 'login/user', json={})
+                    self.assertEqual(sleep.call_args.args[0], 10)
+                    self.assertEqual(request.call_count, 2)
+                with patch.object(client, '_request', side_effect=BookingError('rate limited')) as request:
+                    with self.assertRaises(BookingError):
+                        client.request('POST', 'login/user', json={})
+                    request.assert_called_once()
+
+    def test_waited_booking_cannot_send_a_past_start(self):
+        with tempfile.TemporaryDirectory() as d, patch('client.__file__', str(Path(d) / 'client.py')):
+            with patch.dict('os.environ', {'CUPK_PROFILE': 'secondary'}), patch('client.time.sleep'):
+                client = Client()
+                with patch.object(client, '_request') as request, self.assertRaises(BookingError):
+                    client.request('POST', 'reserve', json={'resvBeginTime': '2000-01-01 08:31:00'})
+                request.assert_not_called()
+
     def test_credentials_are_isolated_between_processes(self):
         source = {'CUPK_USERNAME': 'one', 'CUPK_PASSWORD': 'pass-one',
                   'CUPK_USERNAME_2': 'two', 'CUPK_PASSWORD_2': 'pass-two'}
