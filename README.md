@@ -2,7 +2,7 @@
 
 目标：每天北京时间 **08:30 提交当天**的预约，图书馆二层「油气能源阅览区 IA」（菜单显示“浏览区”）**2A096**，结束时间 **23:00**。
 
-**已于 2026-09-09 部署到 GitHub 私有仓库并开启每日预约。** [查看运行记录](https://github.com/guxh537-creator/cupk-library-seat/actions/workflows/reserve.yml)。云端只读检查通过，首次启用后的计划预约为 2026-09-10 08:30（北京时间）。尚未测试真实预约提交。
+**已于 2026-09-09 部署到 GitHub 私有仓库并开启每日预约。** [查看运行记录](https://github.com/guxh537-creator/cupk-library-seat/actions/workflows/reserve.yml)。云端只读检查通过。2026-09-10 起允许当天迟到补约：实际开始时间顺延到运行后的下一分钟，仍在 23:00 结束；学校至少要求 60 分钟，最晚可预约开始时间为 22:00。尚未验证真实预约提交。
 
 `CUPK_ENABLED=true`、`CUPK_FREE_ONLY=true` 已保存；学校凭据存于 GitHub Secrets。已核实账号 Actions 预算为 0 美元且 Stop usage 为 Yes。暂停时在仓库 Settings → Secrets and variables → Actions → Variables 将 `CUPK_ENABLED` 改为 `false`。
 
@@ -10,7 +10,7 @@
 
 ## 第二个账号
 
-新增账号（尾号 6704）对应同一区域的 **2A103**，座位编号 `100558256`；第一个账号仍对应 **2A096**。两个账号均按每天 08:30 提交当天至 23:00，允许开始顺延至 08:31–08:32。
+新增账号（尾号 6704）对应同一区域的 **2A103**，座位编号 `100558256`；第一个账号仍对应 **2A096**。两个账号均按每天 08:30 提交当天至 23:00，迟到时按实际运行后的下一分钟开始，仍在 23:00 结束。
 
 第二个账号使用独立 Secrets `CUPK_USERNAME_2`、`CUPK_PASSWORD_2`，由变量 `CUPK_SECONDARY_ENABLED=true` 启用；改为 `false` 可只暂停第二个账号。总开关 `CUPK_ENABLED` 控制两个账号。
 
@@ -29,7 +29,7 @@ CUPK_PROFILE=secondary .venv/bin/python reserve.py check --credentials .secrets/
 - 区域编号 `100557616`，座位编号 `100558249`，名称 `2A096`。
 - 开放 08:30–23:00，最短 60 分钟，最长 870 分钟（14 小时 30 分钟）。
 - 当前未开启登录和预约验证码。
-- 页面会把已经过去的开始时间顺延至下一分钟。已按你的确认设置：08:30 提交，允许实际开始为 08:31 或 08:32，仍于 23:00 结束；更晚则跳过当天。
+- 页面会把已经过去的开始时间顺延至下一分钟。2026-09-10 已按你的确认取消 08:32 限制：迟到时仍尝试当天剩余时段，开始为实际运行后的下一分钟，结束保持 23:00。剩余不足学校要求的最短时长（当前 60 分钟）时跳过。
 - 规则中的取消时限 `cancelTime` 为 30 分钟。实际签到要求以预约成功后的官网提示为准；程序只预约，不代替到馆签到。
 
 ## 运行方式
@@ -60,7 +60,7 @@ cd '/Users/guxiaohui/Desktop/预约座位'
 
 GitHub 云端需要能通过正常网络访问 `https://res.cupk.edu.cn/`。本机验证可访问不代表云端可访问，部署后先手动触发只读检查。不需要域名。
 
-提前启动只能容纳一部分排队延迟。若实际开始时间会晚于 08:32，程序停止并将任务标记为失败。见 [GitHub 官方定时事件说明](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)。
+提前启动只能容纳一部分排队延迟。若任务迟到，程序会按实际时间尝试当天剩余时段；不改变 23:00 的结束时间，也不取消已有预约。见 [GitHub 官方定时事件说明](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)。
 
 ## 备选：在已有的免费 Ubuntu 设备安装
 

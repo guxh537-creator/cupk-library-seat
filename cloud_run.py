@@ -14,7 +14,7 @@ def wait_for_prepare(c, clock=now, sleeper=time.sleep):
     current = clock()
     target = at(current.date(), c["submit_at"])
     if not target - timedelta(minutes=30) <= current < at(current.date(), c["latest_start_at"]):
-        raise BookingError("免费云任务启动时间超出 08:00–08:32 窗口，今天不补约")
+        raise BookingError(f"任务启动过早或已无法在 {c['latest_start_at']} 前开始预约，停止提交")
     prepare = target - timedelta(seconds=30)
     while clock() < prepare:
         sleeper(max(0, min(30, (prepare-clock()).total_seconds())))

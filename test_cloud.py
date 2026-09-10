@@ -83,9 +83,16 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(target.strftime('%H:%M:%S'), '08:30:00')
 
     def test_very_early_or_late_cloud_job_stops(self):
-        for t in [NOW.replace(hour=7), NOW.replace(minute=32)]:
+        for t in [NOW.replace(hour=7), NOW.replace(hour=22, minute=0)]:
             with self.assertRaises(BookingError):
                 wait_for_prepare(C, clock=lambda: t)
+
+    def test_delayed_cloud_job_does_not_wait_or_reject(self):
+        current = NOW.replace(hour=12, minute=29, second=49)
+        sleeper = Mock()
+        target = wait_for_prepare(C, clock=lambda: current, sleeper=sleeper)
+        self.assertEqual(target.strftime('%H:%M'), '08:30')
+        sleeper.assert_not_called()
 
     def test_manual_and_rerun_cannot_submit(self):
         for event, attempt in [('workflow_dispatch', '1'), ('schedule', '2')]:

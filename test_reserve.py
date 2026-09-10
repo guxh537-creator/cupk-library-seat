@@ -65,9 +65,37 @@ class BookingTests(unittest.TestCase):
         self.assertEqual(planned_times(C, NOW + timedelta(minutes=1))[0].strftime('%H:%M'), '08:32')
 
     def test_late_and_early_are_rejected(self):
-        for instant in [NOW-timedelta(minutes=1), NOW+timedelta(minutes=2), NOW.replace(hour=19)]:
+        for instant in [NOW-timedelta(minutes=1), NOW.replace(hour=22, minute=0), NOW.replace(hour=23)]:
             with self.assertRaises(BookingError):
                 planned_times(C, instant)
+
+    def test_delayed_run_reserves_remaining_day_for_each_seat(self):
+        for seat_id, seat_name in [(100558249, '2A096'), (100558256, '2A103')]:
+            with self.subTest(seat=seat_name), tempfile.TemporaryDirectory() as d:
+                client = FakeClient()
+                client.seat.update(devId=seat_id, devName=seat_name)
+                original_submit = client.submit
+                def submit(seat, begin, end):
+                    result = original_submit(seat, begin, end)
+                    client.records[0]['resvDevInfoList'][0]['devId'] = seat_id
+                    return result
+                client.submit = submit
+                config = dict(C, seat_id=seat_id, seat_name=seat_name)
+                with patch('reserve.log'):
+                    execute(client, config, Path(d), clock=lambda: NOW.replace(hour=12, minute=29, second=49))
+                    execute(client, config, Path(d), clock=lambda: NOW.replace(hour=15))
+                self.assertEqual(client.posts, 1)
+                begin = datetime.fromtimestamp(client.records[0]['resvBeginTime']/1000, TZ)
+                end = datetime.fromtimestamp(client.records[0]['resvEndTime']/1000, TZ)
+                self.assertEqual(begin.strftime('%H:%M'), '12:30')
+                self.assertEqual(end.strftime('%H:%M'), '23:00')
+
+    def test_last_hour_boundary_respects_minimum_duration(self):
+        begin, end = planned_times(C, NOW.replace(hour=21, minute=59))
+        self.assertEqual(begin.strftime('%H:%M'), '22:00')
+        validate_seat(SEAT, begin, end)
+        with self.assertRaises(BookingError):
+            planned_times(C, NOW.replace(hour=22, minute=0))
 
     def test_strict_time_not_silently_adjusted(self):
         with self.assertRaises(BookingError):
@@ -141,7 +169,7 @@ class BookingTests(unittest.TestCase):
     def test_network_delay_crossing_deadline_never_posts(self):
         with tempfile.TemporaryDirectory() as d:
             client = FakeClient()
-            moments = iter([NOW, NOW, NOW + timedelta(minutes=2), NOW + timedelta(minutes=2)])
+            moments = iter([NOW, NOW, NOW.replace(hour=22, minute=0), NOW.replace(hour=22, minute=0)])
             with self.assertRaises(BookingError):
                 execute(client, C, Path(d), clock=lambda: next(moments))
             self.assertEqual(client.posts, 0)
