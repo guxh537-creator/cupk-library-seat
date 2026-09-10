@@ -41,9 +41,13 @@ class QRClient(Client):
             raise BookingError('扫码登录身份不符')
         self.session.headers['token'] = data['token']
         self.scan = data
+        self.login_finished = time.monotonic()
         return data
 
     def duration(self):
+        # Wait before planning minutes so the school's POST spacing cannot
+        # push a calculated 23:00 end into the next minute.
+        time.sleep(max(0, 10 - (time.monotonic() - self.login_finished)))
         return self.request('GET', 'phoneSeatReserve/duration')['data']
 
     def submit_duration(self, duration):
