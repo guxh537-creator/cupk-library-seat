@@ -2,8 +2,11 @@ name: Library seat reservation
 
 on:
   schedule:
-    # UTC 00:07 = Beijing 08:07; prepare early to absorb some scheduler delay.
+    # Beijing 08:07 prepares for 08:30; three backups aim to run before 10:00.
     - cron: '7 0 * * *'
+    - cron: '37 0 * * *'
+    - cron: '7 1 * * *'
+    - cron: '37 1 * * *'
   workflow_dispatch:
 
 permissions:
@@ -22,7 +25,8 @@ jobs:
       (github.event_name == 'workflow_dispatch' ||
        vars.CUPK_ENABLED == 'true')
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    # Only the early run waits for opening. Daily cap: 35 + 3*5 = 50 minutes.
+    timeout-minutes: ${{ github.event.schedule == '7 0 * * *' && 35 || 5 }}
     steps:
       - uses: actions/checkout@v4
         with:
