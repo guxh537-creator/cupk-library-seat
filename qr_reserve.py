@@ -34,6 +34,9 @@ class QRClient(Client):
         data = self.request('POST', 'phoneSeatReserve/login', json={
             'logonName': username, 'password': encrypted, 'devSn': str(c['seat_id']),
             'unionId': '', 'type': '', 'bind': 0})['data']
+        # The official page treats null status with an available device as idle.
+        if data.get('status') is None and not data.get('reserveInfo') and data.get('devInfo'):
+            data['status'] = 0
         if not data.get('token') or type(data.get('status')) is not int:
             raise BookingError('扫码登录响应格式变化')
         record = data.get('reserveInfo') or {}
@@ -72,7 +75,7 @@ def duration_to_end(c, current, limits):
     day = current.date()
     if not at(day, c['submit_at']) <= current < at(day, c['latest_start_at']):
         raise BookingError('当前时间不在扫码预约窗口内')
-    start = current.replace(second=0, microsecond=0)
+    start = (current + timedelta(minutes=1)).replace(second=0, microsecond=0)
     end = at(day, c['end_at'])
     duration = int((end - start).total_seconds() // 60)
     minimum, maximum, interval = (limits[k] for k in ('min', 'max', 'timeInterval'))
@@ -130,7 +133,7 @@ def execute_qr(client, c, journal, clock=now, sleeper=time.sleep):
             sleeper(2)
         try:
             found = matching_existing(client.own_reservations(day), c, day)
-            if found and started.replace(second=0, microsecond=0) <= parse_time(found['resvBeginTime']) <= clock() + timedelta(seconds=1):
+            if found and started.replace(second=0, microsecond=0) <= parse_time(found['resvBeginTime']) <= (clock() + timedelta(minutes=1)).replace(second=0, microsecond=0):
                 state.update(status='confirmed', reservation_id=found['resvId'])
                 journal.save(state)
                 log(f"已核对学校预约记录：{c['seat_name']} 至 23:00；签到时间字段：{'已有记录' if found.get('resvCheckTime') else '未记录，请查看官方页面'}")
