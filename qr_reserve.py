@@ -2,18 +2,56 @@
 """Official seat-QR booking flow for the primary account only."""
 import argparse
 import base64
-from datetime import timedelta
+from datetime import datetime, timedelta
 import json
 import os
 import sys
 import time
+import requests
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import padding
 
-from client import Client, BookingError, TransportError
-from reserve import (ROOT, active, at, load_config, lock, log,
-                     matching_existing, now, parse_time, profile_name)
+from client import BASE_URL, Client, BookingError, TransportError
+from reserve import (ROOT, TZ, active, at, load_config, lock, log,
+                     matches, now, parse_time, profile_name)
+
+
+class SchoolClock:
+    """The official header's application clock; HTTP Date is a different clock."""
+    def __init__(self, server_time, anchor, monotonic=time.monotonic):
+        self.server_time = server_time
+        self.anchor = anchor
+        self.monotonic = monotonic
+
+    def __call__(self):
+        return self.server_time + timedelta(seconds=self.monotonic() - self.anchor)
+
+    @classmethod
+    def sync(cls, client, local_clock=now, monotonic=time.monotonic):
+        before = monotonic()
+        try:
+            response = client.session.get(BASE_URL + 'pad/updateTime',
+                timeout=(5, 10), allow_redirects=False)
+            if response.status_code != 200:
+                raise TransportError('学校系统时间查询失败')
+            stamp = response.json()
+        except (requests.RequestException, ValueError):
+            raise TransportError('学校系统时间查询异常，未提交预约') from None
+        after = monotonic()
+        if type(stamp) is not int or not 1_000_000_000_000 <= stamp < 4_000_000_000_000:
+            raise BookingError('学校系统时间格式变化，未提交预约')
+        if after - before > 5:
+            raise BookingError('学校系统时间查询过慢，无法准确计算预约分钟')
+        # Midpoint estimate has uncertainty bounded by half the round trip.
+        clock = cls(datetime.fromtimestamp(stamp / 1000, TZ), (before + after) / 2, monotonic)
+        local = local_clock()
+        school = clock()
+        offset = (school - local).total_seconds()
+        if abs(offset) > 300 or school.date() != local.date():
+            raise BookingError('学校与本机时间差异异常，未提交预约')
+        log(f'时钟核对：本机 {local.isoformat(timespec="seconds")}；学校 {school.isoformat(timespec="seconds")}；偏差 {offset:+.1f} 秒；查询耗时 {after-before:.2f} 秒')
+        return clock
 
 
 class QRClient(Client):
@@ -71,28 +109,53 @@ def available_scan(scan, c):
         raise BookingError('扫码座位编号不一致')
 
 
+def end_window(c, day):
+    preferred = at(day, c['end_at'])
+    earliest = at(day, c.get('end_earliest_at', c['end_at']))
+    latest = at(day, c.get('end_latest_at', c['end_at']))
+    if not earliest <= preferred <= latest:
+        raise BookingError('结束时间区间配置有误')
+    return earliest, preferred, latest
+
+
+def matching_qr(records, c, day):
+    earliest, _, latest = end_window(c, day)
+    for record in records:
+        if not active(record):
+            continue
+        begin, end = parse_time(record['resvBeginTime']), parse_time(record['resvEndTime'])
+        if (at(day, c['start_at']) <= begin <= at(day, c['latest_start_at'])
+                and begin < end and earliest <= end <= latest and matches(record, c, begin, end)):
+            return record
+    return None
+
+
 def duration_to_end(c, current, limits):
     day = current.date()
     if not at(day, c['submit_at']) <= current < at(day, c['latest_start_at']):
         raise BookingError('当前时间不在扫码预约窗口内')
     start = (current + timedelta(minutes=1)).replace(second=0, microsecond=0)
-    end = at(day, c['end_at'])
-    duration = int((end - start).total_seconds() // 60)
+    earliest, preferred, latest = end_window(c, day)
+    target = int((preferred - start).total_seconds() // 60)
     minimum, maximum, interval = (limits[k] for k in ('min', 'max', 'timeInterval'))
     if any(type(v) is not int for v in (minimum, maximum, interval)) or minimum < 0 or maximum <= 0 or interval < 0:
         raise BookingError('扫码可用时长规则格式变化')
     interval = interval or 1
     minimum = minimum or interval
-    # The official dropdown includes every interval and its final maximum.
-    if not minimum <= duration <= maximum or (duration != maximum and (duration-minimum) % interval):
-        raise BookingError('官方扫码选项无法预约到 23:00，停止提交')
-    return duration, end
+    # Only choose official dropdown options ending in the user's allowed window.
+    low = max(1, minimum, int((earliest-start).total_seconds() // 60))
+    high = min(maximum, int((latest-start).total_seconds() // 60))
+    options = [d for d in range(low, high+1) if d == maximum or (d-minimum) % interval == 0]
+    if not options:
+        raise BookingError(f'官方扫码选项无法在 {earliest:%H:%M}–{latest:%H:%M} 结束，停止提交：学校时间 {current.isoformat(timespec="seconds")}，优先 {target} 分钟，min={minimum}, max={maximum}, interval={interval}')
+    duration = min(options, key=lambda d: (abs(d-target), d))
+    return duration, start + timedelta(minutes=duration)
 
 
 def execute_qr(client, c, journal, clock=now, sleeper=time.sleep):
     day = clock().date()
     records = client.own_reservations(day)
-    existing = matching_existing(records, c, day)
+    existing = matching_qr(records, c, day)
     if existing:
         journal.read()
         journal.save({'status': 'confirmed', 'mode': 'qr', 'reservation_id': existing['resvId']})
@@ -104,20 +167,36 @@ def execute_qr(client, c, journal, clock=now, sleeper=time.sleep):
     if any(active(r) for r in records):
         raise BookingError('今天已有其他有效预约，不取消、不新增')
     available_scan(client.scan, c)
-    limits = client.duration()
-    started = clock()
+    # Fetch options within one school-clock minute, away from its boundary.
+    # These are read-only retries; reservation POST is still sent at most once.
+    for _ in range(3):
+        before = clock()
+        if before.second >= 45 or before.second < 3:
+            delay = (63 if before.second >= 45 else 3) - before.second - before.microsecond / 1e6
+            sleeper(delay)
+            before = clock()
+        limits = client.duration()
+        started = clock()
+        if (before.replace(second=0, microsecond=0) == started.replace(second=0, microsecond=0)
+                and 3 <= started.second < 45):
+            break
+    else:
+        raise BookingError('时长查询连续跨越学校分钟边界，未提交预约，等待后续定时')
     if started.date() != day:
         raise BookingError('检查期间日期变化')
     duration, end = duration_to_end(c, started, limits)
+    log(f'扫码时长核对：学校时间 {started.isoformat(timespec="seconds")}；min={limits["min"]}, max={limits["max"]}, interval={limits["timeInterval"]}；使用 {duration} 分钟')
     state = {'status': 'submitting', 'mode': 'qr', 'seat': c['seat_name'],
              'duration': duration, 'end': end.isoformat()}
     journal.save(state)
     # Persisting the claim can take time. Do not cross the selected minute.
-    if clock().replace(second=0, microsecond=0) != started.replace(second=0, microsecond=0):
+    ready = clock()
+    if (ready.replace(second=0, microsecond=0) != started.replace(second=0, microsecond=0)
+            or ready.second >= 50):
         state['status'] = 'aborted_before_submit'
         journal.save(state)
         raise BookingError('保存执行记录时跨越分钟，未提交，请核对后重试')
-    log(f"通过官方扫码入口预约 {c['seat_name']}，时长 {duration} 分钟，目标结束 23:00")
+    log(f"通过官方扫码入口预约 {c['seat_name']}，时长 {duration} 分钟，目标结束 {end:%H:%M}")
     try:
         client.submit_duration(duration)
     except TransportError:
@@ -132,17 +211,24 @@ def execute_qr(client, c, journal, clock=now, sleeper=time.sleep):
         if attempt:
             sleeper(2)
         try:
-            found = matching_existing(client.own_reservations(day), c, day)
+            found = matching_qr(client.own_reservations(day), c, day)
             if found and started.replace(second=0, microsecond=0) <= parse_time(found['resvBeginTime']) <= (clock() + timedelta(minutes=1)).replace(second=0, microsecond=0):
-                state.update(status='confirmed', reservation_id=found['resvId'])
+                actual_end = parse_time(found['resvEndTime'])
+                state.update(status='confirmed', reservation_id=found['resvId'], actual_end=actual_end.isoformat())
                 journal.save(state)
-                log(f"已核对学校预约记录：{c['seat_name']} 至 23:00；签到时间字段：{'已有记录' if found.get('resvCheckTime') else '未记录，请查看官方页面'}")
+                log(f"已核对学校预约记录：{c['seat_name']} 至 {actual_end:%H:%M}；签到时间字段：{'已有记录' if found.get('resvCheckTime') else '未记录，请查看官方页面'}")
                 return
         except BookingError:
             continue
     state['status'] = 'unknown'
     journal.save(state)
-    raise BookingError('未核对到结束时间为 23:00 的预约，请查看官方页面；不会重复预约')
+    raise BookingError('未核对到结束时间在允许区间内的预约，请查看官方页面；不会重复预约')
+
+
+def guard_run_trigger(env=None):
+    env = os.environ if env is None else env
+    if env.get('GITHUB_EVENT_NAME') != 'schedule' or env.get('GITHUB_RUN_ATTEMPT') != '1':
+        raise BookingError('真实提交仅允许首次定时运行')
 
 
 def main():
@@ -154,8 +240,7 @@ def main():
     c = load_config()
     if args.command == 'run':
         from cloud_run import wait_for_prepare
-        if os.environ.get('GITHUB_EVENT_NAME') != 'schedule' or os.environ.get('GITHUB_RUN_ATTEMPT') != '1':
-            raise BookingError('真实提交仅允许首次定时运行')
+        guard_run_trigger()
         if os.environ.get('CUPK_ENABLED') != 'true' or os.environ.get('CUPK_FREE_ONLY') != 'true':
             raise BookingError('自动预约未启用或免费限制未确认')
         target = wait_for_prepare(c)
@@ -165,10 +250,12 @@ def main():
             raise BookingError('等待期间日期变化')
     client = QRClient()
     client.login_qr(c)
+    school_clock = SchoolClock.sync(client)
     if args.command == 'check':
         records = client.own_reservations(now().date())
-        if matching_existing(records, c, now().date()):
-            log('官方外网扫码登录和个人预约查询成功；今天已有 2A096 至 23:00 的有效预约')
+        existing = matching_qr(records, c, now().date())
+        if existing:
+            log(f'官方外网扫码登录和个人预约查询成功；今天已有 2A096 至 {parse_time(existing["resvEndTime"]):%H:%M} 的有效预约')
         elif client.scan['status'] == 0:
             available_scan(client.scan, c)
             limits = client.duration()
@@ -183,7 +270,7 @@ def main():
         return
     from github_state import GitHubJournal
     with lock(ROOT / 'state'):
-        execute_qr(client, c, GitHubJournal(now().date()))
+        execute_qr(client, c, GitHubJournal(now().date()), clock=school_clock)
 
 
 if __name__ == '__main__':

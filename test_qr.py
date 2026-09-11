@@ -1,16 +1,17 @@
 import copy
-from datetime import datetime
+from datetime import datetime, timedelta
 import unittest
 from unittest.mock import Mock, patch
 
 from client import BookingError, TransportError
-from qr_reserve import QRClient, duration_to_end, execute_qr
+from qr_reserve import QRClient, SchoolClock, duration_to_end, execute_qr, guard_run_trigger, matching_qr
 from reserve import TZ, load_config
 
 
 class QRTests(unittest.TestCase):
     def setUp(self):
         self.c = load_config()
+        self.c.update(end_earliest_at='23:00', end_latest_at='23:00')
         self.current = datetime(2026, 9, 11, 8, 30, 12, tzinfo=TZ)
         self.limits = {'min': 60, 'max': 869, 'timeInterval': 30}
         self.record = {'resvId': 123, 'resvStatus': 1029,
@@ -96,10 +97,123 @@ class QRTests(unittest.TestCase):
     def test_cross_minute_before_submit(self):
         self.client.own_reservations.return_value = []
         later = self.current.replace(minute=31)
-        clock = Mock(side_effect=[self.current, self.current, later])
+        clock = Mock(side_effect=[self.current, self.current, self.current, later])
         with self.assertRaises(BookingError):
             execute_qr(self.client, self.c, self.journal, clock=clock)
         self.client.submit_duration.assert_not_called()
+
+    def test_today_failed_times_use_school_clock(self):
+        for hour, minute, second in [(12, 28, 56), (13, 11, 44)]:
+            with self.subTest(hour=hour):
+                local = self.current.replace(hour=hour, minute=minute, second=second)
+                school = local + timedelta(seconds=44)
+                maximum = (23*60) - (school.hour*60 + school.minute + 1)
+                limits = {'min': 60, 'max': maximum, 'timeInterval': 5}
+                with self.assertRaises(BookingError):
+                    duration_to_end(self.c, local, limits)
+                self.assertEqual(duration_to_end(self.c, school, limits)[0], maximum)
+
+    def test_duration_crossing_minute_refreshes_before_single_post(self):
+        earlier = self.current.replace(minute=29, second=44)
+        self.client.own_reservations.side_effect = [[], [self.record]]
+        self.client.duration.side_effect = [dict(self.limits, max=870), self.limits]
+        values = iter([earlier, earlier, self.current, self.current])
+        clock = lambda: next(values, self.current)
+        execute_qr(self.client, self.c, self.journal, clock=clock, sleeper=lambda _: None)
+        self.assertEqual(self.client.duration.call_count, 2)
+        self.client.submit_duration.assert_called_once_with(869)
+
+    def test_waits_away_from_minute_edge(self):
+        early = self.current.replace(minute=29, second=56)
+        self.client.own_reservations.side_effect = [[], [self.record]]
+        values = iter([early, early])
+        sleeper = Mock()
+        execute_qr(self.client, self.c, self.journal,
+                   clock=lambda: next(values, self.current), sleeper=sleeper)
+        sleeper.assert_called_once_with(7)
+        self.client.submit_duration.assert_called_once_with(869)
+
+    def test_manual_and_external_cannot_book(self):
+        guard_run_trigger({'GITHUB_EVENT_NAME': 'schedule', 'GITHUB_RUN_ATTEMPT': '1'})
+        for env in ({'GITHUB_EVENT_NAME': 'schedule', 'GITHUB_RUN_ATTEMPT': '2'},
+                    {'GITHUB_EVENT_NAME': 'workflow_dispatch', 'GITHUB_RUN_ATTEMPT': '1',
+                     'CUPK_TRIGGER_MODE': 'external_reserve', 'CUPK_EXTERNAL_ENABLED': 'true'}):
+            with self.assertRaises(BookingError):
+                guard_run_trigger(env)
+
+    def test_flexible_end_prefers_exact_target(self):
+        c = load_config()
+        duration, end = duration_to_end(c, self.current, self.limits)
+        self.assertEqual(duration, 869)
+        self.assertEqual(end.strftime('%H:%M'), '23:00')
+
+    def test_flexible_end_selects_nearest_official_option(self):
+        c = load_config()
+        # 08:31 + 870 min = 23:01; the old exact-end rule rejects this.
+        duration, end = duration_to_end(c, self.current, dict(self.limits, max=900))
+        self.assertEqual((duration, end.strftime('%H:%M')), (870, '23:01'))
+        duration, end = duration_to_end(c, self.current, dict(self.limits, max=849))
+        self.assertEqual((duration, end.strftime('%H:%M')), (849, '22:40'))
+
+    def test_flexible_end_never_chooses_outside_window(self):
+        c = load_config()
+        for maximum in (848, 300):
+            with self.assertRaises(BookingError):
+                duration_to_end(c, self.current, dict(self.limits, max=maximum))
+
+    def test_flexible_end_record_boundaries_and_wrong_seat(self):
+        c = load_config()
+        for end, accepted in [('22:39', False), ('22:40', True), ('23:00', True),
+                              ('23:20', True), ('23:21', False)]:
+            record = copy.deepcopy(self.record)
+            record['resvEndTime'] = '2026-09-11 ' + end + ':00'
+            with self.subTest(end=end):
+                self.assertEqual(bool(matching_qr([record], c, self.current.date())), accepted)
+        record['resvEndTime'] = '2026-09-11 23:00:00'
+        record['resvDevInfoList'] = [{'devId': 0}]
+        self.assertIsNone(matching_qr([record], c, self.current.date()))
+
+    def test_flexible_actual_end_is_confirmed_and_recorded(self):
+        self.c = load_config()
+        record = copy.deepcopy(self.record)
+        record['resvEndTime'] = '2026-09-11 22:59:00'
+        self.client.own_reservations.side_effect = [[], [record]]
+        self.execute()
+        self.client.submit_duration.assert_called_once()
+        result = self.journal.save.call_args.args[0]
+        self.assertEqual(result['status'], 'confirmed')
+        self.assertIn('22:59:00', result['actual_end'])
+
+
+class SchoolClockTests(unittest.TestCase):
+    def setUp(self):
+        self.local = datetime(2026, 9, 11, 12, 28, 56, tzinfo=TZ)
+        self.school = self.local + timedelta(seconds=44)
+        self.client = Mock()
+        self.response = self.client.session.get.return_value
+        self.response.status_code = 200
+        self.response.json.return_value = int(self.school.timestamp()*1000)
+
+    def sync(self, elapsed=2):
+        return SchoolClock.sync(self.client, local_clock=lambda: self.local,
+                                 monotonic=Mock(side_effect=[100, 100+elapsed, 100+elapsed, 104]))
+
+    def test_official_clock_and_monotonic_progress(self):
+        clock = self.sync()
+        self.assertEqual(clock(), self.school + timedelta(seconds=3))
+        self.assertTrue(self.client.session.get.call_args.args[0].endswith('/pad/updateTime'))
+        self.assertFalse(self.client.session.get.call_args.kwargs['allow_redirects'])
+
+    def test_invalid_or_implausible_school_time(self):
+        for value in (True, '1789100000000', {'code': 0}, 0, int((self.local+timedelta(hours=1)).timestamp()*1000)):
+            with self.subTest(value=value), self.assertRaises(BookingError):
+                self.response.json.return_value = value
+                self.sync()
+
+    def test_slow_time_query_and_redirect_stop(self):
+        with self.assertRaises(BookingError): self.sync(elapsed=6)
+        self.response.status_code = 302
+        with self.assertRaises(BookingError): self.sync()
 
 
 if __name__ == '__main__':
