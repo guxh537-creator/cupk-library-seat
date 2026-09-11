@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from client import BookingError, TransportError
-from qr_reserve import QRClient, SchoolClock, duration_to_end, execute_qr, guard_run_trigger, matching_qr
+from qr_reserve import QRClient, SchoolClock, duration_to_end, execute_qr, guard_run_trigger, matching_qr, main
 from reserve import TZ, load_config
 
 
@@ -214,6 +214,42 @@ class SchoolClockTests(unittest.TestCase):
         with self.assertRaises(BookingError): self.sync(elapsed=6)
         self.response.status_code = 302
         with self.assertRaises(BookingError): self.sync()
+
+
+class EarlyScheduleTests(unittest.TestCase):
+    def env(self, schedule):
+        return {'CUPK_PROFILE': 'primary', 'GITHUB_EVENT_NAME': 'schedule',
+                'GITHUB_RUN_ATTEMPT': '1', 'CUPK_ENABLED': 'true',
+                'CUPK_FREE_ONLY': 'true', 'CUPK_SCHEDULE': schedule}
+
+    def test_early_probes_exit_without_wait_or_school_login(self):
+        for schedule in ('17 20 * * *', '17 21 * * *'):
+            for hour, minute in ((4, 17), (5, 17), (8, 29)):
+                current = datetime(2026, 9, 12, hour, minute, tzinfo=TZ)
+                with self.subTest(schedule=schedule, current=current), \
+                     patch.dict('os.environ', self.env(schedule)), \
+                     patch('sys.argv', ['qr_reserve.py', 'run']), \
+                     patch('qr_reserve.now', return_value=current), \
+                     patch('cloud_run.wait_for_prepare') as wait, \
+                     patch('qr_reserve.QRClient') as client:
+                    main()
+                    wait.assert_not_called()
+                    client.assert_not_called()
+
+    def test_delayed_probes_continue_through_normal_booking_guards(self):
+        for schedule in ('17 20 * * *', '17 21 * * *'):
+            for hour, minute in ((8, 30), (9, 45)):
+                current = datetime(2026, 9, 12, hour, minute, tzinfo=TZ)
+                with self.subTest(schedule=schedule, current=current), \
+                     patch.dict('os.environ', self.env(schedule)), \
+                     patch('sys.argv', ['qr_reserve.py', 'run']), \
+                     patch('qr_reserve.now', return_value=current), \
+                     patch('cloud_run.wait_for_prepare', return_value=current) as wait, \
+                     patch('qr_reserve.QRClient', side_effect=BookingError('test stops before network')) as client:
+                    with self.assertRaisesRegex(BookingError, 'test stops before network'):
+                        main()
+                    wait.assert_called_once()
+                    client.assert_called_once()
 
 
 if __name__ == '__main__':
