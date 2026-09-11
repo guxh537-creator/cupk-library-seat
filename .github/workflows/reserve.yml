@@ -2,7 +2,10 @@ name: Library seat QR reservation
 
 on:
   schedule:
-    # Beijing 08:07 prepares for 08:30; three backups aim to run before 10:00.
+    # Beijing 04:17 and 05:17: exit unless dispatch is delayed past 08:30.
+    - cron: '17 20 * * *'
+    - cron: '17 21 * * *'
+    # Beijing 08:07 prepares for 08:30; retain independent morning backups.
     - cron: '7 0 * * *'
     - cron: '37 0 * * *'
     - cron: '7 1 * * *'
@@ -22,10 +25,10 @@ jobs:
       github.event.repository.private == true &&
       github.ref_name == github.event.repository.default_branch &&
       vars.CUPK_FREE_ONLY == 'true' &&
-      (github.event_name == 'workflow_dispatch' ||
-       vars.CUPK_ENABLED == 'true')
+      (github.event_name == 'workflow_dispatch' || vars.CUPK_ENABLED == 'true')
     runs-on: ubuntu-latest
-    # Only the early run waits for opening. Daily cap: 35 + 3*5 = 50 minutes.
+    # 08:07 may wait for 08:30; all five other runs have a five-minute cap.
+    # Daily configured cap: 35 + 5*5 = 60 min; 1860 min per 31 days.
     timeout-minutes: ${{ github.event.schedule == '7 0 * * *' && 35 || 5 }}
     steps:
       - uses: actions/checkout@v4
@@ -53,4 +56,5 @@ jobs:
           GH_STATE_TOKEN: ${{ github.token }}
           CUPK_ENABLED: ${{ vars.CUPK_ENABLED }}
           CUPK_FREE_ONLY: ${{ vars.CUPK_FREE_ONLY }}
+          CUPK_SCHEDULE: ${{ github.event.schedule }}
         run: python qr_reserve.py run
