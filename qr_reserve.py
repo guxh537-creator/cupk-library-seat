@@ -246,7 +246,7 @@ def main():
         current = now()
         schedule = os.environ.get('CUPK_SCHEDULE', '')
         log(f'定时触发表达式（UTC）：{schedule or "未提供"}；实际启动 {current.isoformat(timespec="seconds")}')
-        if schedule in ('30 20 * * *', '46 20 * * *', '1 21 * * *', '20 21 * * *') and current < at(current.date(), c['submit_at']):
+        if schedule in ('46 20 * * *', '1 21 * * *', '20 21 * * *', '0 22 * * *') and current < at(current.date(), c['submit_at']):
             log('提前触发任务在 08:30 前到达，直接退出；由后续定时接续，不等待、不登录、不预约')
             return
         target = wait_for_prepare(c)
