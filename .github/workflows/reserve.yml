@@ -2,13 +2,12 @@ name: Library seat QR reservation
 
 on:
   schedule:
-    # Beijing 04:30, 04:46, 05:01, 05:20; exit if started before 08:30.
-    - cron: '30 20 * * *'
+    # Beijing 04:46, 05:01, 05:20, 06:00, 06:10; exit if started before 08:30.
     - cron: '46 20 * * *'
     - cron: '1 21 * * *'
     - cron: '20 21 * * *'
-    # Beijing 08:32 backup.
-    - cron: '32 0 * * *'
+    - cron: '0 22 * * *'
+    - cron: '10 22 * * *'
   workflow_dispatch:
 
 permissions:
