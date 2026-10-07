@@ -261,11 +261,11 @@ def main():
         records = client.own_reservations(now().date())
         existing = matching_qr(records, c, now().date())
         if existing:
-            log(f'官方外网扫码登录和个人预约查询成功；今天已有 2A096 至 {parse_time(existing["resvEndTime"]):%H:%M} 的有效预约')
+            log(f'官方外网扫码登录和个人预约查询成功；今天已有 {c["seat_name"]} 至 {parse_time(existing["resvEndTime"]):%H:%M} 的有效预约')
         elif client.scan['status'] == 0:
             available_scan(client.scan, c)
             limits = client.duration()
-            log(f'官方扫码登录、座位与时长查询成功：{limits}')
+            log(f'官方扫码登录、座位与时长查询成功：{c["seat_name"]}（{c["seat_id"]}），{limits}')
         else:
             log(f"扫码登录成功，当前状态 {client.scan['status']}；不提交预约或签到")
         if os.environ.get('GITHUB_ACTIONS') == 'true':

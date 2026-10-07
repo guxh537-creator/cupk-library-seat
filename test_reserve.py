@@ -10,6 +10,8 @@ from client import BookingError, TransportError
 from reserve import TZ, active, at, execute, guard_config, matches, planned_times, select_seat, validate_seat
 
 C = json.loads((Path(__file__).parent / 'config.json').read_text())
+# Historical desktop-flow fixture is independent of the deployed QR target.
+C.update(seat_name='2A096', seat_id=100558249, room_id=100557616)
 NOW = datetime(2026, 9, 9, 8, 30, 2, tzinfo=TZ)
 SEAT = {'devId': 100558249, 'devName': '2A096', 'roomId': 100557616, 'devProp': 2, 'onlyView': False,
         'resvRule': {'ruleId': 4, 'minResvTime': 60, 'maxResvTime': 870},

@@ -19,7 +19,7 @@ class QRTests(unittest.TestCase):
             'resvDevInfoList': [{'devId': self.c['seat_id']}], 'resvCheckTime': 1}
         self.client = Mock()
         self.client.scan = {'status': 0, 'openState': True, 'roomProp': 0,
-                            'devInfo': [{'devName': '2A096', 'devSn': self.c['seat_id']}]}
+                            'devInfo': [{'devName': self.c['seat_name'], 'devSn': self.c['seat_id']}]}
         self.client.duration.return_value = self.limits
         self.journal = Mock()
         self.journal.read.return_value = None
@@ -39,10 +39,12 @@ class QRTests(unittest.TestCase):
         public_key.return_value.encrypt.return_value = b'test'
         client = QRClient()
         data = {'token': 'test-token', 'status': None, 'reserveInfo': None,
-                'devInfo': [{'devId': self.c['seat_id'], 'devName': '2A096'}],
+                'devInfo': [{'devId': self.c['seat_id'], 'devName': self.c['seat_name']}],
                 'openState': True, 'roomProp': 0}
         client.request = Mock(side_effect=[{'data': {'publicKey': 'BEGIN test', 'nonceStr': 'nonce'}}, {'data': data}])
         self.assertEqual(client.login_qr(self.c)['status'], 0)
+        self.assertEqual(client.request.call_args.args, ('POST', 'phoneSeatReserve/login'))
+        self.assertEqual(client.request.call_args.kwargs['json']['devSn'], str(self.c['seat_id']))
 
     def test_end_and_final_maximum_option(self):
         self.assertEqual(duration_to_end(self.c, self.current, self.limits)[0], 869)
@@ -71,6 +73,14 @@ class QRTests(unittest.TestCase):
         self.client.own_reservations.return_value = []
         self.journal.read.return_value = {'status': 'unknown'}
         with self.assertRaises(BookingError): self.execute()
+        self.client.submit_duration.assert_not_called()
+
+    def test_previous_seat_scan_never_submits(self):
+        self.client.own_reservations.return_value = []
+        self.client.scan['devInfo'] = [{'devName': '2A096', 'devSn': 100558249}]
+        with self.assertRaises(BookingError):
+            self.execute()
+        self.client.duration.assert_not_called()
         self.client.submit_duration.assert_not_called()
 
     def test_busy_scan_no_submit(self):
