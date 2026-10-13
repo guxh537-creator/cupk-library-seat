@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Official seat-QR booking flow for the primary account only."""
+"""Official seat-QR booking flow for an isolated account profile."""
 import argparse
 import base64
 from datetime import datetime, timedelta
@@ -56,9 +56,15 @@ class SchoolClock:
 
 class QRClient(Client):
     def login_qr(self, c):
+        profile = profile_name()
         username, password = os.environ.get('CUPK_USERNAME'), os.environ.get('CUPK_PASSWORD')
+        if profile == 'secondary' and not (username and password):
+            username, password = os.environ.get('CUPK_USERNAME_2'), os.environ.get('CUPK_PASSWORD_2')
         if not (username and password):
-            path = ROOT / '.secrets/account.json'
+            account_file = '.secrets/account-secondary.json' if profile == 'secondary' else '.secrets/account.json'
+            path = ROOT / account_file
+            if not path.exists():
+                raise BookingError(f'{profile} 缺少账号凭证')
             if path.stat().st_mode & 0o077:
                 raise BookingError('账号文件权限必须为 600')
             credentials = json.loads(path.read_text())
@@ -235,8 +241,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('command', choices=['check', 'run'])
     args = parser.parse_args()
-    if profile_name() != 'primary':
-        raise BookingError('扫码程序仅用于主账号，第二账号保持停用')
+    profile = profile_name()
     c = load_config()
     if args.command == 'run':
         from cloud_run import wait_for_prepare
@@ -275,7 +280,8 @@ def main():
         log('只读检查完成；未预约、未签到、未取消')
         return
     from github_state import GitHubJournal
-    with lock(ROOT / 'state'):
+    state_dir = ROOT / 'state' / 'secondary' if profile == 'secondary' else ROOT / 'state'
+    with lock(state_dir):
         execute_qr(client, c, GitHubJournal(now().date()), clock=school_clock)
 
 

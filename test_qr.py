@@ -261,6 +261,20 @@ class EarlyScheduleTests(unittest.TestCase):
                     wait.assert_called_once()
                     client.assert_called_once()
 
+    def test_secondary_profile_loads_secondary_config_and_credentials(self):
+        with patch.dict('os.environ', {'CUPK_PROFILE': 'secondary'}), \
+             patch('sys.argv', ['qr_reserve.py', 'check']), \
+             patch('qr_reserve.QRClient') as MockClient, \
+             patch('qr_reserve.SchoolClock.sync'):
+            mock_client = MockClient.return_value
+            mock_client.scan = {'status': 1}
+            mock_client.own_reservations.return_value = []
+            main()
+            mock_client.login_qr.assert_called_once()
+            c_arg = mock_client.login_qr.call_args.args[0]
+            self.assertEqual(c_arg['seat_name'], '2A094')
+            self.assertEqual(c_arg['seat_id'], 100558247)
+
 
 if __name__ == '__main__':
     unittest.main()

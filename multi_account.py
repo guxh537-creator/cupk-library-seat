@@ -1,18 +1,23 @@
-"""Two isolated booking processes share one GitHub runner and its waiting time."""
-from concurrent.futures import ThreadPoolExecutor
+import json
 import os
 import subprocess
 import sys
 
 from client import BookingError
-from reserve import ROOT, log, now
+from reserve import ROOT, log, profile_name
 
 
 def account_env(profile, source):
     suffix = "" if profile == "primary" else "_2"
     username, password = source.get("CUPK_USERNAME" + suffix), source.get("CUPK_PASSWORD" + suffix)
+    if not (username and password):
+        account_file = ".secrets/account-secondary.json" if profile == "secondary" else ".secrets/account.json"
+        path = ROOT / account_file
+        if path.exists():
+            creds = json.loads(path.read_text())
+            username, password = creds.get("username"), creds.get("password")
     if not username or not password:
-        raise BookingError(f"{profile} 缺少 GitHub Secrets")
+        raise BookingError(f"{profile} 缺少 GitHub Secrets 或本地账号凭证")
     env = {k: v for k, v in source.items()
            if k not in ("CUPK_USERNAME", "CUPK_PASSWORD", "CUPK_USERNAME_2", "CUPK_PASSWORD_2")}
     env.update(CUPK_PROFILE=profile, CUPK_USERNAME=username, CUPK_PASSWORD=password)
@@ -35,10 +40,12 @@ def run_all(mode):
     profiles = ["primary"]
     if mode == "check" or os.environ.get("CUPK_SECONDARY_ENABLED") == "true":
         profiles.append("secondary")
-    # Separate processes isolate credentials and school sessions. A failure in one
-    # never cancels the other; both sleep on the same runner, so minutes aren't doubled.
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        results = list(pool.map(lambda profile: run_account(profile, mode), profiles))
+    # Finish the primary attempt before starting the secondary. Each account
+    # has its own process, credentials, session and daily reservation journal.
+    results = []
+    for profile in profiles:
+        log(f"开始 {profile} {mode}（主账号优先，依次执行）")
+        results.append(run_account(profile, mode))
     if not all(results):
         raise BookingError("至少一个账号运行失败，请查看对应座位的日志")
 
@@ -47,15 +54,13 @@ def main():
     if sys.argv[1:] in (["check"], ["run"]):
         run_all(sys.argv[1])
     elif sys.argv[1:] == ["--worker", "run"]:
-        from cloud_run import main as book
-        book()
+        result = subprocess.run([sys.executable, "-u", str(ROOT / "qr_reserve.py"), "run"], check=False)
+        if result.returncode != 0:
+            raise BookingError(f"{profile_name()} 扫码预约运行失败")
     elif sys.argv[1:] == ["--worker", "check"]:
-        result = subprocess.run([sys.executable, "-u", str(ROOT / "reserve.py"), "check"], check=False)
-        if result.returncode:
-            raise BookingError("学校系统只读检查失败")
-        from github_state import GitHubJournal
-        GitHubJournal(now().date()).read()
-        log(f"{os.environ['CUPK_PROFILE']} Private repository state access OK")
+        result = subprocess.run([sys.executable, "-u", str(ROOT / "qr_reserve.py"), "check"], check=False)
+        if result.returncode != 0:
+            raise BookingError(f"{profile_name()} 扫码只读检查失败")
     else:
         raise BookingError("用法：python multi_account.py check|run")
 

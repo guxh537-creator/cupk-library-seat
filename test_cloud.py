@@ -51,7 +51,18 @@ class CloudTests(unittest.TestCase):
         with patch('multi_account.run_account', side_effect=lambda profile, mode: profile == 'primary') as run:
             with self.assertRaises(BookingError):
                 run_all('check')
-            self.assertEqual({call.args[0] for call in run.call_args_list}, {'primary', 'secondary'})
+            self.assertEqual([call.args[0] for call in run.call_args_list], ['primary', 'secondary'])
+
+    def test_primary_failure_still_allows_secondary_afterward(self):
+        events = []
+        def run(profile, mode):
+            events.extend([(profile, 'start'), (profile, 'finish')])
+            return profile == 'secondary'
+        with patch.dict('os.environ', {'CUPK_SECONDARY_ENABLED': 'true'}), patch('multi_account.run_account', side_effect=run):
+            with self.assertRaises(BookingError):
+                run_all('run')
+        self.assertEqual(events, [('primary', 'start'), ('primary', 'finish'),
+                                  ('secondary', 'start'), ('secondary', 'finish')])
 
     def test_secondary_requires_its_enable_switch(self):
         with patch.dict('os.environ', {'CUPK_SECONDARY_ENABLED': 'false'}), patch('multi_account.run_account', return_value=True) as run:
