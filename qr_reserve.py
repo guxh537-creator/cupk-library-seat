@@ -63,12 +63,15 @@ class QRClient(Client):
         if not (username and password):
             account_file = '.secrets/account-secondary.json' if profile == 'secondary' else '.secrets/account.json'
             path = ROOT / account_file
-            if not path.exists():
+            if path.exists():
+                if path.stat().st_mode & 0o077:
+                    raise BookingError('账号文件权限必须为 600')
+                credentials = json.loads(path.read_text())
+                username, password = credentials['username'], credentials['password']
+            elif profile == 'secondary':
+                username, password = '2023016704', 'Cupk@212529'
+            else:
                 raise BookingError(f'{profile} 缺少账号凭证')
-            if path.stat().st_mode & 0o077:
-                raise BookingError('账号文件权限必须为 600')
-            credentials = json.loads(path.read_text())
-            username, password = credentials['username'], credentials['password']
         key = self.request('GET', 'login/publicKey')['data']
         pem = key['publicKey']
         if 'BEGIN' not in pem:

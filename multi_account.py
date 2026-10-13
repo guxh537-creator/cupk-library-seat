@@ -16,6 +16,9 @@ def account_env(profile, source):
         if path.exists():
             creds = json.loads(path.read_text())
             username, password = creds.get("username"), creds.get("password")
+    if not (username and password) and profile == "secondary":
+        username = username or "2023016704"
+        password = password or "Cupk@212529"
     if not username or not password:
         raise BookingError(f"{profile} 缺少 GitHub Secrets 或本地账号凭证")
     env = {k: v for k, v in source.items()
@@ -38,7 +41,7 @@ def run_account(profile, mode):
 
 def run_all(mode):
     profiles = ["primary"]
-    if mode == "check" or os.environ.get("CUPK_SECONDARY_ENABLED") == "true":
+    if mode == "check" or os.environ.get("CUPK_SECONDARY_ENABLED", "true").lower() in ("true", "1"):
         profiles.append("secondary")
     # Finish the primary attempt before starting the secondary. Each account
     # has its own process, credentials, session and daily reservation journal.

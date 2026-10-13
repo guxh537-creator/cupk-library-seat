@@ -262,7 +262,7 @@ class EarlyScheduleTests(unittest.TestCase):
                     client.assert_called_once()
 
     def test_secondary_profile_loads_secondary_config_and_credentials(self):
-        with patch.dict('os.environ', {'CUPK_PROFILE': 'secondary'}), \
+        with patch.dict('os.environ', {'CUPK_PROFILE': 'secondary', 'GITHUB_ACTIONS': 'false'}), \
              patch('sys.argv', ['qr_reserve.py', 'check']), \
              patch('qr_reserve.QRClient') as MockClient, \
              patch('qr_reserve.SchoolClock.sync'):
