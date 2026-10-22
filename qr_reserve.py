@@ -60,16 +60,21 @@ class QRClient(Client):
         username, password = os.environ.get('CUPK_USERNAME'), os.environ.get('CUPK_PASSWORD')
         if profile == 'secondary' and not (username and password):
             username, password = os.environ.get('CUPK_USERNAME_2'), os.environ.get('CUPK_PASSWORD_2')
+        elif profile == 'tertiary' and not (username and password):
+            username, password = os.environ.get('CUPK_USERNAME_3'), os.environ.get('CUPK_PASSWORD_3')
         if not (username and password):
-            account_file = '.secrets/account-secondary.json' if profile == 'secondary' else '.secrets/account.json'
+            if profile == 'secondary':
+                account_file = '.secrets/account-secondary.json'
+            elif profile == 'tertiary':
+                account_file = '.secrets/account-tertiary.json'
+            else:
+                account_file = '.secrets/account.json'
             path = ROOT / account_file
             if path.exists():
                 if path.stat().st_mode & 0o077:
                     raise BookingError('账号文件权限必须为 600')
                 credentials = json.loads(path.read_text())
                 username, password = credentials['username'], credentials['password']
-            elif profile == 'secondary':
-                username, password = '2023016704', 'Cupk@212529'
             else:
                 raise BookingError(f'{profile} 缺少账号凭证')
         key = self.request('GET', 'login/publicKey')['data']
@@ -272,8 +277,11 @@ def main():
             log(f'官方外网扫码登录和个人预约查询成功；今天已有 {c["seat_name"]} 至 {parse_time(existing["resvEndTime"]):%H:%M} 的有效预约')
         elif client.scan['status'] == 0:
             available_scan(client.scan, c)
-            limits = client.duration()
-            log(f'官方扫码登录、座位与时长查询成功：{c["seat_name"]}（{c["seat_id"]}），{limits}')
+            try:
+                limits = client.duration()
+                log(f'官方扫码登录、座位与时长查询成功：{c["seat_name"]}（{c["seat_id"]}），{limits}')
+            except BookingError as exc:
+                log(f'官方扫码登录与座位核对成功：{c["seat_name"]}（{c["seat_id"]}）；当前时长查询提示：{exc}')
         else:
             log(f"扫码登录成功，当前状态 {client.scan['status']}；不提交预约或签到")
         if os.environ.get('GITHUB_ACTIONS') == 'true':
@@ -283,7 +291,7 @@ def main():
         log('只读检查完成；未预约、未签到、未取消')
         return
     from github_state import GitHubJournal
-    state_dir = ROOT / 'state' / 'secondary' if profile == 'secondary' else ROOT / 'state'
+    state_dir = ROOT / 'state' / profile if profile != 'primary' else ROOT / 'state'
     with lock(state_dir):
         execute_qr(client, c, GitHubJournal(now().date()), clock=school_clock)
 

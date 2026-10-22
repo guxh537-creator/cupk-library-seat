@@ -19,7 +19,7 @@ class GitHubJournal:
             raise BookingError("缺少 GitHub 仓库、分支或状态写入令牌")
         self.base = f"https://api.github.com/repos/{repository}"
         profile = profile_name()
-        prefix = "" if profile == "primary" else "secondary/"
+        prefix = "" if profile == "primary" else f"{profile}/"
         self.url = f"{self.base}/contents/booking-state/{prefix}{day.isoformat()}.json"
         self.session = requests.Session()
         self.session.headers.update({"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"})

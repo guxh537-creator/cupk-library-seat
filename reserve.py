@@ -40,13 +40,19 @@ def parse_time(value):
 
 def profile_name():
     profile = os.environ.get("CUPK_PROFILE", "primary")
-    if profile not in ("primary", "secondary"):
+    if profile not in ("primary", "secondary", "tertiary"):
         raise BookingError("未知的预约账号配置")
     return profile
 
 
 def load_config():
-    filename = "config.json" if profile_name() == "primary" else "config-secondary.json"
+    p = profile_name()
+    if p == "primary":
+        filename = "config.json"
+    elif p == "secondary":
+        filename = "config-secondary.json"
+    else:
+        filename = "config-tertiary.json"
     c = json.loads((ROOT / filename).read_text())
     if c["timezone"] != "Asia/Shanghai":
         raise BookingError("本项目固定使用北京时间")

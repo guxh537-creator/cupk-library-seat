@@ -37,48 +37,66 @@ class CloudTests(unittest.TestCase):
 
     def test_credentials_are_isolated_between_processes(self):
         source = {'CUPK_USERNAME': 'one', 'CUPK_PASSWORD': 'pass-one',
-                  'CUPK_USERNAME_2': 'two', 'CUPK_PASSWORD_2': 'pass-two'}
-        for profile, expected in [('primary', 'one'), ('secondary', 'two')]:
+                  'CUPK_USERNAME_2': 'two', 'CUPK_PASSWORD_2': 'pass-two',
+                  'CUPK_USERNAME_3': 'three', 'CUPK_PASSWORD_3': 'pass-three'}
+        for profile, expected in [('primary', 'one'), ('secondary', 'two'), ('tertiary', 'three')]:
             env = account_env(profile, source)
             self.assertEqual(env['CUPK_USERNAME'], expected)
             self.assertEqual(env['CUPK_PASSWORD'], 'pass-' + expected)
             self.assertNotIn('CUPK_PASSWORD_2', env)
             self.assertNotIn('CUPK_USERNAME_2', env)
+            self.assertNotIn('CUPK_PASSWORD_3', env)
+            self.assertNotIn('CUPK_USERNAME_3', env)
             self.assertEqual(env['CUPK_PROFILE'], profile)
         self.assertEqual(source['CUPK_USERNAME'], 'one')
 
-    def test_second_account_failure_does_not_cancel_first(self):
+    def test_missing_tertiary_credentials_never_use_another_account(self):
+        with tempfile.TemporaryDirectory() as directory, patch('multi_account.ROOT', Path(directory)):
+            source = {'CUPK_USERNAME': 'one', 'CUPK_PASSWORD': 'pass-one',
+                      'CUPK_USERNAME_2': 'two', 'CUPK_PASSWORD_2': 'pass-two'}
+            with self.assertRaises(BookingError):
+                account_env('tertiary', source)
+
+    def test_tertiary_is_not_scheduled_until_explicitly_enabled(self):
+        with patch.dict('os.environ', {'CUPK_SECONDARY_ENABLED': 'true'}, clear=True), \
+             patch('multi_account.run_account', return_value=True) as run:
+            run_all('run')
+            self.assertEqual([call.args[0] for call in run.call_args_list], ['primary', 'secondary'])
+
+    def test_subsequent_account_failure_does_not_cancel_first(self):
         with patch('multi_account.run_account', side_effect=lambda profile, mode: profile == 'primary') as run:
             with self.assertRaises(BookingError):
                 run_all('check')
-            self.assertEqual([call.args[0] for call in run.call_args_list], ['primary', 'secondary'])
+            self.assertEqual([call.args[0] for call in run.call_args_list], ['primary', 'secondary', 'tertiary'])
 
-    def test_primary_failure_still_allows_secondary_afterward(self):
+    def test_primary_failure_still_allows_subsequent_accounts_afterward(self):
         events = []
         def run(profile, mode):
             events.extend([(profile, 'start'), (profile, 'finish')])
-            return profile == 'secondary'
-        with patch.dict('os.environ', {'CUPK_SECONDARY_ENABLED': 'true'}), patch('multi_account.run_account', side_effect=run):
+            return profile in ('secondary', 'tertiary')
+        with patch.dict('os.environ', {'CUPK_SECONDARY_ENABLED': 'true', 'CUPK_TERTIARY_ENABLED': 'true'}), patch('multi_account.run_account', side_effect=run):
             with self.assertRaises(BookingError):
                 run_all('run')
         self.assertEqual(events, [('primary', 'start'), ('primary', 'finish'),
-                                  ('secondary', 'start'), ('secondary', 'finish')])
+                                  ('secondary', 'start'), ('secondary', 'finish'),
+                                  ('tertiary', 'start'), ('tertiary', 'finish')])
 
-    def test_secondary_requires_its_enable_switch(self):
-        with patch.dict('os.environ', {'CUPK_SECONDARY_ENABLED': 'false'}), patch('multi_account.run_account', return_value=True) as run:
+    def test_secondary_and_tertiary_require_their_enable_switches(self):
+        with patch.dict('os.environ', {'CUPK_SECONDARY_ENABLED': 'false', 'CUPK_TERTIARY_ENABLED': 'false'}), patch('multi_account.run_account', return_value=True) as run:
             run_all('run')
             run.assert_called_once_with('primary', 'run')
 
-    def test_cloud_journals_keep_original_path_and_separate_second_account(self):
+    def test_cloud_journals_keep_original_path_and_separate_accounts(self):
         urls = []
         env = {'GITHUB_REPOSITORY': 'example/library', 'GH_STATE_TOKEN': 'test', 'GITHUB_REF_NAME': 'main'}
         with patch.dict('os.environ', env), patch.object(GitHubJournal, 'request') as request:
             request.return_value.json.return_value = {'private': True, 'default_branch': 'main'}
-            for profile in ('primary', 'secondary'):
+            for profile in ('primary', 'secondary', 'tertiary'):
                 with patch.dict('os.environ', {'CUPK_PROFILE': profile}):
                     urls.append(GitHubJournal(NOW.date()).url)
         self.assertTrue(urls[0].endswith(f'/booking-state/{NOW.date().isoformat()}.json'))
         self.assertTrue(urls[1].endswith(f'/booking-state/secondary/{NOW.date().isoformat()}.json'))
+        self.assertTrue(urls[2].endswith(f'/booking-state/tertiary/{NOW.date().isoformat()}.json'))
 
     def test_early_job_waits_until_preparation(self):
         current = NOW.replace(hour=8, minute=7, second=0)

@@ -8,21 +8,34 @@ from reserve import ROOT, log, profile_name
 
 
 def account_env(profile, source):
-    suffix = "" if profile == "primary" else "_2"
+    if profile == "primary":
+        suffix = ""
+    elif profile == "secondary":
+        suffix = "_2"
+    elif profile == "tertiary":
+        suffix = "_3"
+    else:
+        raise BookingError("未知的预约账号配置")
     username, password = source.get("CUPK_USERNAME" + suffix), source.get("CUPK_PASSWORD" + suffix)
     if not (username and password):
-        account_file = ".secrets/account-secondary.json" if profile == "secondary" else ".secrets/account.json"
+        if profile == "secondary":
+            account_file = ".secrets/account-secondary.json"
+        elif profile == "tertiary":
+            account_file = ".secrets/account-tertiary.json"
+        else:
+            account_file = ".secrets/account.json"
         path = ROOT / account_file
         if path.exists():
+            if path.stat().st_mode & 0o077:
+                raise BookingError("账号文件权限必须为 600")
             creds = json.loads(path.read_text())
             username, password = creds.get("username"), creds.get("password")
-    if not (username and password) and profile == "secondary":
-        username = username or "2023016704"
-        password = password or "Cupk@212529"
     if not username or not password:
         raise BookingError(f"{profile} 缺少 GitHub Secrets 或本地账号凭证")
     env = {k: v for k, v in source.items()
-           if k not in ("CUPK_USERNAME", "CUPK_PASSWORD", "CUPK_USERNAME_2", "CUPK_PASSWORD_2")}
+           if k not in ("CUPK_USERNAME", "CUPK_PASSWORD",
+                        "CUPK_USERNAME_2", "CUPK_PASSWORD_2",
+                        "CUPK_USERNAME_3", "CUPK_PASSWORD_3")}
     env.update(CUPK_PROFILE=profile, CUPK_USERNAME=username, CUPK_PASSWORD=password)
     return env
 
@@ -43,7 +56,9 @@ def run_all(mode):
     profiles = ["primary"]
     if mode == "check" or os.environ.get("CUPK_SECONDARY_ENABLED", "true").lower() in ("true", "1"):
         profiles.append("secondary")
-    # Finish the primary attempt before starting the secondary. Each account
+    if mode == "check" or os.environ.get("CUPK_TERTIARY_ENABLED", "false").lower() in ("true", "1"):
+        profiles.append("tertiary")
+    # Finish the primary attempt before starting subsequent accounts. Each account
     # has its own process, credentials, session and daily reservation journal.
     results = []
     for profile in profiles:
