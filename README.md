@@ -5,7 +5,9 @@
 - 副账号预约 **2A094**（设备编号 100558247，学号 2023016704）
 - 第三账号预约 **2A092**（设备编号 100558245，学号 2023016705）
 
-三账号均通过学校官方座位扫码入口每天预约，结束时间在当天 **22:40–23:20** 之间，优先 **23:00**。工作流通过 `multi_account.py` 在同一 GitHub runner 上依次独立执行：主账号 -> 副账号 -> 第三账号。前序账号失败也会继续尝试后续账号；任一账号失败不会撤销其他账号的已有预约。
+- 第四账号预约 **2A093**（设备编号 100558246，学号 2023016707）
+
+四账号均通过学校官方座位扫码入口每天预约，结束时间在当天 **22:40–23:20** 之间，优先 **23:00**。工作流通过 `multi_account.py` 在同一 GitHub runner 上依次独立执行：主账号 -> 副账号 -> 第三账号 -> 第四账号。前序账号失败也会继续尝试后续账号；任一账号失败不会撤销其他账号的已有预约。
 
 [查看 GitHub 运行记录](https://github.com/guxh537-creator/cupk-library-seat/actions/workflows/reserve.yml)
 
@@ -35,9 +37,9 @@
 
 使用现有 GitHub 私有仓库和标准 Ubuntu runner，无需 Mac 开机。每天五次任务各最多 5 分钟，每日配置上限合计 25 分钟，31 天为 775 分钟，另计手动检查和重跑。免费额度与账号其他私有仓库共享；超额停止运行，不购买服务。
 
-部署时已核对 Actions 预算为 0 美元且 Stop usage 为 Yes。仓库 Variables 的 `CUPK_FREE_ONLY=true` 保持免费限制；`CUPK_ENABLED=true` 启用主账号（`false` 暂停）；`CUPK_SECONDARY_ENABLED=true` 启用副账号（`false` 暂停）；`CUPK_TERTIARY_ENABLED=true` 启用第三账号（`false` 暂停）。
+部署时已核对 Actions 预算为 0 美元且 Stop usage 为 Yes。仓库 Variables 的 `CUPK_FREE_ONLY=true` 保持免费限制；`CUPK_ENABLED=true` 启用主账号（`false` 暂停）；`CUPK_SECONDARY_ENABLED=true` 启用副账号（`false` 暂停）；`CUPK_TERTIARY_ENABLED=true` 启用第三账号（`false` 暂停）；`CUPK_QUATERNARY_ENABLED=true` 启用第四账号（`false` 暂停）。
 
-主账号密码保存在 GitHub Secrets `CUPK_USERNAME` 和 `CUPK_PASSWORD`；副账号密码保存在 `CUPK_USERNAME_2` 和 `CUPK_PASSWORD_2`；第三账号密码保存在 `CUPK_USERNAME_3` 和 `CUPK_PASSWORD_3`。不会写入日志，登录令牌只保留在当次进程内存中。凭据只从 GitHub Secrets 或本地权限为 600 的账号文件读取；缺少凭据时停止该账号的尝试，不使用其他账号代替。
+主账号密码保存在 GitHub Secrets `CUPK_USERNAME` 和 `CUPK_PASSWORD`；副账号密码保存在 `CUPK_USERNAME_2` 和 `CUPK_PASSWORD_2`；第三账号密码保存在 `CUPK_USERNAME_3` 和 `CUPK_PASSWORD_3`；第四账号凭据保存在 `CUPK_USERNAME_4` 和 `CUPK_PASSWORD_4`。不会写入日志，登录令牌只保留在当次进程内存中。凭据只从 GitHub Secrets 或本地权限为 600 的账号文件读取；缺少凭据时停止该账号的尝试，不使用其他账号代替。
 
 ## 本地检查
 
@@ -83,3 +85,5 @@
 同日按用户进一步要求删除 07:30，增加 06:15。最终五次北京时间为 06:00、06:15、06:30、06:50、07:10。
  
 2026-10-22：按用户要求新增第三账号预约自然科学阅览区 I／2A092（设备编号 100558245，学号 2023016705，二维码内容为 `http://update.unifound.net/wxnotice/s.aspx?c=100557591_Seat_100558245_1JX`）。预约规则与时间（08:30–23:00，允许区间 22:40–23:20）与主副账号一致。在 `multi_account.py` 中按主账号、副账号、第三账号依次执行；独立状态目录、防重复锁和云端记录隔离开启。部署前检查账号隔离、执行顺序和防重复记录；云端登录验证以实际运行日志为准。
+
+2026-10-29：新增第四账号预约 2A093，二维码内容为 `http://update.unifound.net/wxnotice/s.aspx?c=100557591_Seat_100558246_1JX`。第四账号在前三个账号执行后尝试，凭据及防重复记录独立；原有五次触发时刻、结束时间范围和总任务时限不变。

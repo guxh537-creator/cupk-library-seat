@@ -288,6 +288,19 @@ class EarlyScheduleTests(unittest.TestCase):
             c_arg = mock_client.login_qr.call_args.args[0]
             self.assertEqual(c_arg['seat_name'], '2A092')
             self.assertEqual(c_arg['seat_id'], 100558245)
+    def test_quaternary_profile_loads_quaternary_config_and_credentials(self):
+        with patch.dict('os.environ', {'CUPK_PROFILE': 'quaternary', 'GITHUB_ACTIONS': 'false'}), \
+             patch('sys.argv', ['qr_reserve.py', 'check']), \
+             patch('qr_reserve.QRClient') as MockClient, \
+             patch('qr_reserve.SchoolClock.sync'):
+            mock_client = MockClient.return_value
+            mock_client.scan = {'status': 1}
+            mock_client.own_reservations.return_value = []
+            main()
+            mock_client.login_qr.assert_called_once()
+            c_arg = mock_client.login_qr.call_args.args[0]
+            self.assertEqual(c_arg['seat_name'], '2A093')
+            self.assertEqual(c_arg['seat_id'], 100558246)
 
 
 if __name__ == '__main__':

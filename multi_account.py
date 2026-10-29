@@ -14,6 +14,8 @@ def account_env(profile, source):
         suffix = "_2"
     elif profile == "tertiary":
         suffix = "_3"
+    elif profile == "quaternary":
+        suffix = "_4"
     else:
         raise BookingError("未知的预约账号配置")
     username, password = source.get("CUPK_USERNAME" + suffix), source.get("CUPK_PASSWORD" + suffix)
@@ -22,6 +24,8 @@ def account_env(profile, source):
             account_file = ".secrets/account-secondary.json"
         elif profile == "tertiary":
             account_file = ".secrets/account-tertiary.json"
+        elif profile == "quaternary":
+            account_file = ".secrets/account-quaternary.json"
         else:
             account_file = ".secrets/account.json"
         path = ROOT / account_file
@@ -35,7 +39,8 @@ def account_env(profile, source):
     env = {k: v for k, v in source.items()
            if k not in ("CUPK_USERNAME", "CUPK_PASSWORD",
                         "CUPK_USERNAME_2", "CUPK_PASSWORD_2",
-                        "CUPK_USERNAME_3", "CUPK_PASSWORD_3")}
+                        "CUPK_USERNAME_3", "CUPK_PASSWORD_3",
+                        "CUPK_USERNAME_4", "CUPK_PASSWORD_4")}
     env.update(CUPK_PROFILE=profile, CUPK_USERNAME=username, CUPK_PASSWORD=password)
     return env
 
@@ -58,6 +63,8 @@ def run_all(mode):
         profiles.append("secondary")
     if mode == "check" or os.environ.get("CUPK_TERTIARY_ENABLED", "false").lower() in ("true", "1"):
         profiles.append("tertiary")
+    if mode == "check" or os.environ.get("CUPK_QUATERNARY_ENABLED", "false").lower() in ("true", "1"):
+        profiles.append("quaternary")
     # Finish the primary attempt before starting subsequent accounts. Each account
     # has its own process, credentials, session and daily reservation journal.
     results = []

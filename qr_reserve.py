@@ -62,11 +62,15 @@ class QRClient(Client):
             username, password = os.environ.get('CUPK_USERNAME_2'), os.environ.get('CUPK_PASSWORD_2')
         elif profile == 'tertiary' and not (username and password):
             username, password = os.environ.get('CUPK_USERNAME_3'), os.environ.get('CUPK_PASSWORD_3')
+        elif profile == 'quaternary' and not (username and password):
+            username, password = os.environ.get('CUPK_USERNAME_4'), os.environ.get('CUPK_PASSWORD_4')
         if not (username and password):
             if profile == 'secondary':
                 account_file = '.secrets/account-secondary.json'
             elif profile == 'tertiary':
                 account_file = '.secrets/account-tertiary.json'
+            elif profile == 'quaternary':
+                account_file = '.secrets/account-quaternary.json'
             else:
                 account_file = '.secrets/account.json'
             path = ROOT / account_file

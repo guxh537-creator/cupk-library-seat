@@ -1,0 +1,12 @@
+{
+  "timezone": "Asia/Shanghai",
+  "seat_name": "2A093",
+  "seat_id": 100558246,
+  "submit_at": "08:30",
+  "start_at": "08:30",
+  "end_at": "23:00",
+  "end_earliest_at": "22:40",
+  "end_latest_at": "23:20",
+  "allow_next_minute": true,
+  "latest_start_at": "22:00"
+}
