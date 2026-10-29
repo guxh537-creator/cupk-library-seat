@@ -47,8 +47,11 @@ jobs:
           CUPK_PASSWORD_2: ${{ secrets.CUPK_PASSWORD_2 }}
           CUPK_USERNAME_3: ${{ secrets.CUPK_USERNAME_3 }}
           CUPK_PASSWORD_3: ${{ secrets.CUPK_PASSWORD_3 }}
+          CUPK_USERNAME_4: ${{ secrets.CUPK_USERNAME_4 }}
+          CUPK_PASSWORD_4: ${{ secrets.CUPK_PASSWORD_4 }}
           CUPK_SECONDARY_ENABLED: ${{ vars.CUPK_SECONDARY_ENABLED }}
           CUPK_TERTIARY_ENABLED: ${{ vars.CUPK_TERTIARY_ENABLED }}
+          CUPK_QUATERNARY_ENABLED: ${{ vars.CUPK_QUATERNARY_ENABLED }}
           GH_STATE_TOKEN: ${{ github.token }}
         run: python multi_account.py check
       - name: Wait and reserve today's seat
@@ -60,9 +63,12 @@ jobs:
           CUPK_PASSWORD_2: ${{ secrets.CUPK_PASSWORD_2 }}
           CUPK_USERNAME_3: ${{ secrets.CUPK_USERNAME_3 }}
           CUPK_PASSWORD_3: ${{ secrets.CUPK_PASSWORD_3 }}
+          CUPK_USERNAME_4: ${{ secrets.CUPK_USERNAME_4 }}
+          CUPK_PASSWORD_4: ${{ secrets.CUPK_PASSWORD_4 }}
           CUPK_ENABLED: ${{ vars.CUPK_ENABLED }}
           CUPK_SECONDARY_ENABLED: ${{ vars.CUPK_SECONDARY_ENABLED }}
           CUPK_TERTIARY_ENABLED: ${{ vars.CUPK_TERTIARY_ENABLED }}
+          CUPK_QUATERNARY_ENABLED: ${{ vars.CUPK_QUATERNARY_ENABLED }}
           CUPK_FREE_ONLY: ${{ vars.CUPK_FREE_ONLY }}
           CUPK_SCHEDULE: ${{ github.event.schedule }}
           GH_STATE_TOKEN: ${{ github.token }}
