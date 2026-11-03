@@ -2,8 +2,8 @@ name: Library seat QR reservation
 
 on:
   schedule:
-    # Beijing 05:00, 06:00, 06:15, 06:30, 06:50, 07:10; exit if started before 08:30.
-    - cron: '0 21 * * *'
+    # Beijing 04:45, 06:00, 06:15, 06:30, 06:50, 07:10; exit if started before 08:30.
+    - cron: '45 20 * * *'
     - cron: '0 22 * * *'
     - cron: '15 22 * * *'
     - cron: '30 22 * * *'
