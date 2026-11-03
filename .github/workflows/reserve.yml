@@ -2,7 +2,8 @@ name: Library seat QR reservation
 
 on:
   schedule:
-    # Beijing 06:00, 06:15, 06:30, 06:50, 07:10; exit if started before 08:30.
+    # Beijing 05:00, 06:00, 06:15, 06:30, 06:50, 07:10; exit if started before 08:30.
+    - cron: '0 21 * * *'
     - cron: '0 22 * * *'
     - cron: '15 22 * * *'
     - cron: '30 22 * * *'
@@ -25,7 +26,7 @@ jobs:
       vars.CUPK_FREE_ONLY == 'true' &&
       (github.event_name == 'workflow_dispatch' || vars.CUPK_ENABLED == 'true')
     runs-on: ubuntu-latest
-    # Five jobs capped at five minutes each: 25 min/day, 775 min/31 days.
+    # Six jobs capped at five minutes each: 30 min/day, 930 min/31 days.
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
