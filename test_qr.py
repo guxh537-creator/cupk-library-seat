@@ -299,8 +299,8 @@ class EarlyScheduleTests(unittest.TestCase):
             main()
             mock_client.login_qr.assert_called_once()
             c_arg = mock_client.login_qr.call_args.args[0]
-            self.assertEqual(c_arg['seat_name'], '2A093')
-            self.assertEqual(c_arg['seat_id'], 100558246)
+            self.assertEqual(c_arg['seat_name'], '2A095')
+            self.assertEqual(c_arg['seat_id'], 100558248)
 
 
 if __name__ == '__main__':
