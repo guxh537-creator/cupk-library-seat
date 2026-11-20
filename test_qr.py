@@ -233,7 +233,7 @@ class EarlyScheduleTests(unittest.TestCase):
                 'CUPK_FREE_ONLY': 'true', 'CUPK_SCHEDULE': schedule}
 
     def test_early_probes_exit_without_wait_or_school_login(self):
-        for schedule in ('0 19 * * *', '40 19 * * *', '45 20 * * *', '20 21 * * *', '0 22 * * *', '15 22 * * *', '10 23 * * *'):
+        for schedule in ('15 18 * * *', '0 19 * * *', '40 19 * * *', '45 20 * * *', '20 21 * * *', '0 22 * * *', '15 22 * * *', '10 23 * * *'):
             for hour, minute in ((4, 17), (5, 17), (8, 29)):
                 current = datetime(2026, 9, 12, hour, minute, tzinfo=TZ)
                 with self.subTest(schedule=schedule, current=current), \
@@ -247,7 +247,7 @@ class EarlyScheduleTests(unittest.TestCase):
                     client.assert_not_called()
 
     def test_delayed_probes_continue_through_normal_booking_guards(self):
-        for schedule in ('0 19 * * *', '40 19 * * *', '45 20 * * *', '20 21 * * *', '0 22 * * *', '15 22 * * *', '10 23 * * *'):
+        for schedule in ('15 18 * * *', '0 19 * * *', '40 19 * * *', '45 20 * * *', '20 21 * * *', '0 22 * * *', '15 22 * * *', '10 23 * * *'):
             for hour, minute in ((8, 30), (9, 45)):
                 current = datetime(2026, 9, 12, hour, minute, tzinfo=TZ)
                 with self.subTest(schedule=schedule, current=current), \
