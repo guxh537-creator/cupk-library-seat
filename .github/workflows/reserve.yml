@@ -44,6 +44,9 @@ jobs:
       - name: Read-only connectivity check
         if: github.event_name == 'workflow_dispatch' || github.run_attempt != 1
         env:
+          CUPK_WEBVPN_ENABLED: 'true'
+          CUPK_WEBVPN_USERNAME: ${{ secrets.CUPK_USERNAME }}
+          CUPK_WEBVPN_PASSWORD: ${{ secrets.CUPK_WEBVPN_PASSWORD }}
           CUPK_USERNAME: ${{ secrets.CUPK_USERNAME }}
           CUPK_PASSWORD: ${{ secrets.CUPK_PASSWORD }}
           CUPK_USERNAME_2: ${{ secrets.CUPK_USERNAME_2 }}
@@ -60,6 +63,9 @@ jobs:
       - name: Wait and reserve today's seat
         if: github.event_name == 'schedule' && github.run_attempt == 1
         env:
+          CUPK_WEBVPN_ENABLED: 'true'
+          CUPK_WEBVPN_USERNAME: ${{ secrets.CUPK_USERNAME }}
+          CUPK_WEBVPN_PASSWORD: ${{ secrets.CUPK_WEBVPN_PASSWORD }}
           CUPK_USERNAME: ${{ secrets.CUPK_USERNAME }}
           CUPK_PASSWORD: ${{ secrets.CUPK_PASSWORD }}
           CUPK_USERNAME_2: ${{ secrets.CUPK_USERNAME_2 }}

@@ -13,7 +13,9 @@
 
 ## 运行原理
 
-二维码包含 2A091 的设备编号 100558244。程序通过学校外网 HTTPS 地址登录官方扫码接口，读取该座位的可用时长，读取学校官网显示的系统时间，再从学校时间的下一分钟开始计算可用分钟数，优先选择结束于 23:00 的选项；没有该选项时，在 22:40–23:20 区间内选择最接近 23:00 的官方选项（距离相同时选较早结束），提交与官方扫码页面相同的预约请求。代码不会调用独立的签到、取消或暂离接口；是否需要后续签到，以学校返回的状态为准。
+二维码包含 2A091 的设备编号 100558244。程序先登录学校 WebVPN，再通过网关访问官方扫码接口，读取该座位的可用时长，读取学校官网显示的系统时间，再从学校时间的下一分钟开始计算可用分钟数，优先选择结束于 23:00 的选项；没有该选项时，在 22:40–23:20 区间内选择最接近 23:00 的官方选项（距离相同时选较早结束），提交与官方扫码页面相同的预约请求。代码不会调用独立的签到、取消或暂离接口；是否需要后续签到，以学校返回的状态为准。
+
+学校自 2026-11-27 起调整为校园网或 WebVPN 访问，见[学校通知](https://www.cupk.edu.cn/library/c/2026-11-27/540138.shtml)。工作流设置 `CUPK_WEBVPN_ENABLED=true`，使用主账号的融合门户账号接入 WebVPN，各图书馆账号仍独立登录扫码接口。GitHub Secrets 中新增 `CUPK_WEBVPN_PASSWORD` 保存融合门户密码；`CUPK_WEBVPN_USERNAME` 由已有的 `CUPK_USERNAME` 提供。融合门户密码与图书馆密码分别配置。
 
 新座位纸质标签为自然科学阅览区 I／2A091，二维码内容为 `http://update.unifound.net/wxnotice/s.aspx?c=100557591_Seat_100558244_1JX`。程序仍直接使用学校 HTTPS 官方扫码接口，并核对座位名和设备编号。扫码流程不需要 room_id，已移除旧座位的区域编号，避免错误沿用。
 
@@ -41,10 +43,12 @@
 
 主账号密码保存在 GitHub Secrets `CUPK_USERNAME` 和 `CUPK_PASSWORD`；副账号密码保存在 `CUPK_USERNAME_2` 和 `CUPK_PASSWORD_2`；第三账号密码保存在 `CUPK_USERNAME_3` 和 `CUPK_PASSWORD_3`；第四账号凭据保存在 `CUPK_USERNAME_4` 和 `CUPK_PASSWORD_4`。不会写入日志，登录令牌只保留在当次进程内存中。凭据只从 GitHub Secrets 或本地权限为 600 的账号文件读取；缺少凭据时停止该账号的尝试，不使用其他账号代替。
 
+本机 WebVPN 凭据保存在权限为 600 的 `.secrets/webvpn.json`，包含 `username` 和 `password`。环境变量 `CUPK_WEBVPN_USERNAME`、`CUPK_WEBVPN_PASSWORD` 可用于覆盖本机文件。WebVPN 登录失败会在访问图书馆接口之前停止该账号的尝试。
+
 ## 本地检查
 
 ```sh
-.venv/bin/python qr_reserve.py check
+CUPK_WEBVPN_ENABLED=true .venv/bin/python qr_reserve.py check
 .venv/bin/python -m unittest -q
 ```
 

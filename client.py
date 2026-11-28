@@ -23,7 +23,11 @@ class TransportError(BookingError):
 
 class Client:
     def __init__(self):
-        self.session = requests.Session()
+        if os.environ.get("CUPK_WEBVPN_ENABLED", "false").lower() in ("true", "1"):
+            from webvpn import WebVPNSession
+            self.session = WebVPNSession()
+        else:
+            self.session = requests.Session()
         self.session.headers.update({"lan": "1", "Accept": "application/json, text/plain, */*", "User-Agent": "CUPK-Personal-Seat-Scheduler/1.0", "Origin": "https://res.cupk.edu.cn", "Referer": "https://res.cupk.edu.cn/"})
         self.user = None
 
