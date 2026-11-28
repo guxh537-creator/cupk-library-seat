@@ -71,7 +71,7 @@ jobs:
           CUPK_ENABLED: ${{ vars.CUPK_ENABLED }}
           CUPK_SECONDARY_ENABLED: ${{ vars.CUPK_SECONDARY_ENABLED }}
           CUPK_TERTIARY_ENABLED: ${{ vars.CUPK_TERTIARY_ENABLED }}
-          CUPK_QUATERNARY_ENABLED: 'true'
+          CUPK_QUATERNARY_ENABLED: 'false'
           CUPK_FREE_ONLY: ${{ vars.CUPK_FREE_ONLY }}
           CUPK_SCHEDULE: ${{ github.event.schedule }}
           GH_STATE_TOKEN: ${{ github.token }}
