@@ -10,7 +10,7 @@
 - `CUPK_FREE_ONLY=true`：免费限制必须启用。
 - `CUPK_SECONDARY_ENABLED=true`：启用副账号。
 - `CUPK_TERTIARY_ENABLED=true`：启用第三账号。
-- 第四账号的定时预约开关在工作流中设置为 `false`，自 2026-11-29 起停用。
+- `CUPK_QUATERNARY_ENABLED=true` 启用第四账号。
 
 主账号 Secrets 为 `CUPK_USERNAME` 与 `CUPK_PASSWORD`，不要把实际密码放入源码、命令行或截图。
 
